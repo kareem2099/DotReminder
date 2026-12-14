@@ -24,7 +24,8 @@ data class Reminder(
     val geofenceRadius: Float = 200f, // Radius in meters
     val geofenceTransitionType: Int = 0, // Bitmask: 1=ENTER, 2=EXIT, 3=BOTH
     val geofenceDwellTimeMillis: Long? = null, // Time to dwell before triggering (null = immediate)
-    val geofencePriority: Int = 1 // Priority for geofence management (1=low, 5=high)
+    val geofencePriority: Int = 1, // Priority for geofence management (1=low, 5=high)
+    val locationCompleted: Boolean = false
 ) {
     // No-argument constructor for Firestore deserialization
     constructor() : this("", "", "", "", 0L, 0L, "", "", false, null, null, false, null, null, 200f, 0, null, 1)
@@ -47,29 +48,40 @@ data class Reminder(
         "geofenceRadius" to geofenceRadius,
         "geofenceTransitionType" to geofenceTransitionType,
         "geofenceDwellTimeMillis" to geofenceDwellTimeMillis,
-        "geofencePriority" to geofencePriority
+        "geofencePriority" to geofencePriority,
+        "locationCompleted" to locationCompleted
     )
 
     companion object {
-        fun fromMap(map: Map<String, Any>, id: String = ""): Reminder = Reminder(
-            id = id,
-            customId = map["customId"] as? String ?: "",
-            title = map["title"] as? String ?: "",
-            description = map["description"] as? String ?: "",
-            time = map["time"] as? Long ?: 0L,
-            reminderTime = map["reminderTime"] as? Long ?: 0L,
-            userId = map["userId"] as? String ?: "",
-            category = map["category"] as? String ?: "",
-            isRecurring = map["isRecurring"] as? Boolean ?: false,
-            recurrenceIntervalMillis = map["recurrenceIntervalMillis"] as? Long,
-            recurrenceEndTime = map["recurrenceEndTime"] as? Long,
-            isLocationBased = map["isLocationBased"] as? Boolean ?: false,
-            latitude = map["latitude"] as? Double,
-            longitude = map["longitude"] as? Double,
-            geofenceRadius = map["geofenceRadius"] as? Float ?: 200f,
-            geofenceTransitionType = map["geofenceTransitionType"] as? Int ?: 0,
-            geofenceDwellTimeMillis = map["geofenceDwellTimeMillis"] as? Long,
-            geofencePriority = map["geofencePriority"] as? Int ?: 1
-        )
+        const val NO_SCHEDULED_TIME = 0L
+
+        fun fromMap(map: Map<String, Any?>, id: String = ""): Reminder {
+            val locationBased = (map["isLocationBased"] ?: map["locationBased"]) as? Boolean ?: false
+            return Reminder(
+                id = id,
+                customId = map["customId"] as? String ?: "",
+                title = map["title"] as? String ?: "",
+                description = map["description"] as? String ?: "",
+                time = map["time"] as? Long ?: 0L,
+                reminderTime = map["reminderTime"] as? Long ?: 0L,
+                userId = map["userId"] as? String ?: "",
+                category = map["category"] as? String ?: "",
+                isRecurring = (map["isRecurring"] ?: map["recurring"]) as? Boolean ?: false,
+                recurrenceIntervalMillis = map["recurrenceIntervalMillis"] as? Long,
+                recurrenceEndTime = map["recurrenceEndTime"] as? Long,
+                isLocationBased = locationBased,
+                latitude = (map["latitude"] as? Number)?.toDouble(),
+                longitude = (map["longitude"] as? Number)?.toDouble(),
+                geofenceRadius = (map["geofenceRadius"] as? Number)?.toFloat() ?: 200f,
+                geofenceTransitionType = (map["geofenceTransitionType"] as? Number)?.toInt()
+                    ?.takeIf { it in 1..3 } ?: if (locationBased) 1 else 0,
+                geofenceDwellTimeMillis = (map["geofenceDwellTimeMillis"] as? Number)?.toLong(),
+                geofencePriority = (map["geofencePriority"] as? Number)?.toInt() ?: 1,
+                locationCompleted = map["locationCompleted"] == true
+            )
+        }
     }
 }
+
+internal val Reminder.hasScheduledTime: Boolean
+    get() = !isLocationBased || reminderTime != Reminder.NO_SCHEDULED_TIME

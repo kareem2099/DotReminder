@@ -1,6 +1,8 @@
 package com.FreeRave.remindme.security.mfa
 
 import com.FreeRave.remindme.model.User
+import com.FreeRave.remindme.security.AuthRateLimiter
+import com.FreeRave.remindme.security.RateLimitAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,7 +14,8 @@ import kotlinx.coroutines.launch
 internal class MfaChallengeController(
     private val scope: CoroutineScope,
     private val onVerified: (User) -> Unit,
-    private val onCancelled: () -> Unit
+    private val onCancelled: () -> Unit,
+    private val rateLimiter: AuthRateLimiter? = null
 ) {
     private var challenge: MfaChallenge? = null
     private var job: Job? = null
@@ -41,17 +44,34 @@ internal class MfaChallengeController(
         val factor = current.selectedId ?: return
         if (current.busy) return
         if (!validMfaCode(code)) { mutableState.value = current.copy(error = MfaError.INVALID_CODE); return }
+        if ((rateLimiter?.remainingWaitMillis(RateLimitAction.MFA_VERIFY) ?: 0L) > 0L) {
+            mutableState.value = current.copy(error = MfaError.RATE_LIMIT)
+            return
+        }
         mutableState.value = current.copy(busy = true, error = null)
         job = scope.launch {
             try {
                 val user = pending.verify(factor, code)
                 if (challenge !== pending) return@launch
+                rateLimiter?.reset(RateLimitAction.MFA_VERIFY)
                 challenge = null
                 mutableState.value = null
                 onVerified(user)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (challenge === pending) mutableState.value = current.copy(error = (e as? MfaFailure)?.reason ?: MfaError.GENERIC)
+                val reason = (e as? MfaFailure)?.reason ?: MfaError.GENERIC
+                val displayed = when (reason) {
+                    MfaError.INVALID_CODE -> {
+                        val locked = (rateLimiter?.recordFailure(RateLimitAction.MFA_VERIFY) ?: 0L) > 0L
+                        if (locked) MfaError.RATE_LIMIT else MfaError.INVALID_CODE
+                    }
+                    MfaError.RATE_LIMIT -> {
+                        rateLimiter?.recordServerRateLimit(RateLimitAction.MFA_VERIFY)
+                        MfaError.RATE_LIMIT
+                    }
+                    else -> reason
+                }
+                if (challenge === pending) mutableState.value = current.copy(error = displayed)
             }
         }
     }

@@ -1,0 +1,17 @@
+<resources>
+    <string name="location_alert_channel">تذكيرات الموقع</string>
+    <string name="location_alert_enter">دخلت منطقة التذكير.</string>
+    <string name="location_alert_exit">غادرت منطقة التذكير.</string>
+    <string name="location_alert_dwell">بقيت في منطقة التذكير.</string>
+    <string name="location_alert_access_title">صلاحيات تذكير الموقع</string>
+    <string name="location_alert_precise">اسمح بالموقع الدقيق ليتمكن DotReminder من اكتشاف دخولك إلى المنطقة التي اخترتها أو مغادرتها.</string>
+    <string name="location_alert_background">يستخدم DotReminder موقعك في الخلفية، حتى عندما يكون التطبيق مغلقًا، لإشعارك عند دخول منطقة اخترتها للتذكير أو مغادرتها أو البقاء فيها.</string>
+    <string name="location_alert_enable">شغّل الموقع على جهازك لتفعيل تنبيه هذا التذكير.</string>
+    <string name="location_alert_settings_option">في إعدادات التطبيق، افتح الأذونات ثم الموقع واختر «%1$s».</string>
+    <string name="location_alert_saved_without_registration">تم حفظ التذكير. تعذّر تفعيل تنبيه الموقع على هذا الجهاز.</string>
+    <string name="location_alert_only">بالمكان فقط</string>
+    <string name="location_alert_with_time">بالمكان والوقت</string>
+    <string name="location_alert_arrived">أنا وصلت</string>
+    <string name="location_alert_done">تم</string>
+    <string name="location_alert_completed">تم إكمال تذكير المكان</string>
+</resources>

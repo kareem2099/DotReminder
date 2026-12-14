@@ -1,0 +1,14 @@
+<resources>
+    <string name="saved_places_title">الأماكن المحفوظة</string>
+    <string name="saved_places_hint">احفظ البيت أو الشغل أو أي مكان بتستخدمه كتير</string>
+    <string name="saved_places_pro">الأماكن المحفوظة متاحة مع DotReminder Pro.</string>
+    <string name="saved_places_error">تعذّر الوصول للأماكن المحفوظة. حاول تاني.</string>
+    <string name="saved_places_empty">احفظ مكان عشان تختاره بسهولة في التذكيرات.</string>
+    <string name="saved_places_add">أضف مكان</string>
+    <string name="saved_places_use">استخدم المكان ده</string>
+    <string name="saved_places_name">اسم المكان</string>
+    <string name="saved_places_duplicate">فيه مكان تاني بنفس الاسم.</string>
+    <string name="saved_places_remove">إزالة المكان</string>
+    <string name="saved_places_remove_message">تشيل «%1$s» من الأماكن المحفوظة؟</string>
+    <string name="saved_places_edit">تعديل المكان</string>
+</resources>

@@ -139,8 +139,8 @@ private fun ReviewScreen(page: String) {
         "sessions" -> ActiveSessionsScreenContent(ActiveSessionsUiState(sessions = listOf(Session("review", "OnePlus", "IN2025", Timestamp(1_790_000_000, 0), Timestamp(1_790_000_000, 0))),
             currentSessionId = "review", identityLoaded = true, isLoading = false), snackbar, onBack = {}, onRetry = {}, onRemove = {}, onClearOthers = {})
         "support" -> SupportScreenContent(SupportAdState(), onBack = {}, onRequest = {}, onCancel = {}, onThanked = {}, banner = { Text("Banner review placeholder") })
-        "login" -> LoginScreenContent(LoginUiState(), snackbar, onEmail = {}, onPassword = {}, onRemember = {}, onSubmit = {}, onForgot = {}, onGoogle = {}, onFacebook = {}, onBiometric = {}, onSignUp = {})
-        "signup" -> SignUpScreenContent(SignUpUiState(), onEdit = { _, _ -> }, onSend = {}, onCreate = {}, onEditDetails = {}, onRetry = {}, onLogin = {}, onContinue = {})
+        "login" -> LoginScreenContent(LoginUiState(), snackbar, onEmail = {}, onPassword = {}, onRemember = {}, onSubmit = {}, onForgot = {}, onGoogle = {}, onFacebook = {}, onSignUp = {})
+        "signup" -> SignUpScreenContent(SignUpUiState(), onEdit = { _, _ -> }, onCreate = {}, onRetry = {}, onLogin = {}, onContinue = {})
         "email" -> VerifyEmailScreenContent(EmailVerificationUiState(phase = EmailVerificationPhase.READY, account = VerificationAccount("review", "user@example.com", false)),
             onBack = {}, onCheck = {}, onSend = {}, onRetry = {}, onRetrySync = {}, onContinue = {}, onLogin = {})
         "signout" -> SignOutScreenContent(SignOutUiState(SignOutAccount("Kareem", "user@example.com")), onConfirm = {}, onCancel = {})

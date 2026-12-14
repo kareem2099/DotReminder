@@ -23,7 +23,8 @@ internal enum class ReminderLocationPicker { CHOICE, MAP, COORDINATES }
 internal fun ReminderLocationDialogs(
     picker: ReminderLocationPicker?, draft: ReminderDraft,
     onPickerChange: (ReminderLocationPicker?) -> Unit,
-    onEvent: (ReminderFormEvent) -> Unit
+    onEvent: (ReminderFormEvent) -> Unit,
+    onSavedPlaces: (() -> Unit)? = null
 ) {
     val onSelected: (Double?, Double?, Float) -> Unit = { latitude, longitude, radius ->
         onEvent(ReminderFormEvent.Location(latitude, longitude, radius))
@@ -35,6 +36,11 @@ internal fun ReminderLocationDialogs(
             title = { Text(stringResource(R.string.reminder_location_method)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (onSavedPlaces != null) {
+                        OutlinedButton(onClick = { onPickerChange(null); onSavedPlaces() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.saved_places_title))
+                        }
+                    }
                     OutlinedButton(onClick = { onPickerChange(ReminderLocationPicker.MAP) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.reminder_map))
                     }

@@ -1,0 +1,17 @@
+<resources>
+    <string name="location_alert_channel">Rappels de lieu</string>
+    <string name="location_alert_enter">Vous êtes entré dans la zone du rappel.</string>
+    <string name="location_alert_exit">Vous avez quitté la zone du rappel.</string>
+    <string name="location_alert_dwell">Vous êtes resté dans la zone du rappel.</string>
+    <string name="location_alert_access_title">Accès pour les rappels de lieu</string>
+    <string name="location_alert_precise">Autorisez la position précise pour que DotReminder détecte votre arrivée dans la zone choisie ou votre départ.</string>
+    <string name="location_alert_background">DotReminder utilise votre position en arrière-plan, même lorsque l’application est fermée, pour vous avertir lorsque vous entrez, sortez ou restez dans une zone choisie pour un rappel.</string>
+    <string name="location_alert_enable">Activez la localisation de votre appareil pour activer ce rappel de lieu.</string>
+    <string name="location_alert_settings_option">Dans les paramètres de l’application, ouvrez Autorisations, puis Position, et choisissez « %1$s ».</string>
+    <string name="location_alert_saved_without_registration">Rappel enregistré. L’alerte de lieu n’a pas pu être activée sur cet appareil.</string>
+    <string name="location_alert_only">Lieu uniquement</string>
+    <string name="location_alert_with_time">Lieu et heure</string>
+    <string name="location_alert_arrived">Je suis arrivé</string>
+    <string name="location_alert_done">Terminé</string>
+    <string name="location_alert_completed">Rappel de lieu terminé</string>
+</resources>

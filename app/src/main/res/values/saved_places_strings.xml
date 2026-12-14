@@ -1,0 +1,14 @@
+<resources>
+    <string name="saved_places_title">Saved places</string>
+    <string name="saved_places_hint">Save home, work, or any place you reuse</string>
+    <string name="saved_places_pro">Saved places are included with DotReminder Pro.</string>
+    <string name="saved_places_error">Couldn’t access saved places. Please try again.</string>
+    <string name="saved_places_empty">Save a place to use it again in your reminders.</string>
+    <string name="saved_places_add">Add a place</string>
+    <string name="saved_places_use">Use this place</string>
+    <string name="saved_places_name">Place name</string>
+    <string name="saved_places_duplicate">A place already uses this name.</string>
+    <string name="saved_places_remove">Remove place</string>
+    <string name="saved_places_remove_message">Remove “%1$s” from your saved places?</string>
+    <string name="saved_places_edit">Edit place</string>
+</resources>

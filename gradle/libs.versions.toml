@@ -1,57 +1,55 @@
 [versions]
-agp = "9.3.1"
-datastorePreferences = "1.2.1"
-libphonenumber = "9.0.26"
-hilt = "2.59.2"
-firebaseBom = "34.10.0"
+agp = "9.5.1"
+datastorePreferences = "1.3.0"
+hilt = "2.60.1"
+firebaseBom = "35.1.0"
 #firebaseAuthKtx = "23.2.1"
 #firebaseFirestoreKtx = "25.1.4"
-kotlin = "2.3.10"
+kotlin = "2.4.21"
 lottie = "6.7.1"
-coreKtx = "1.18.0"
+coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
-lifecycleRuntimeKtx = "2.10.0"
-lifecycle = "2.10.0"
+lifecycleRuntimeKtx = "2.11.0"
+lifecycle = "2.11.0"
 activityCompose = "1.13.0"
-composeBom = "2026.03.00"
-navigationCompose = "2.9.7"
-navigationUi = "2.9.7"
+composeBom = "2026.09.00"
+navigationCompose = "2.10.2"
+navigationUi = "2.10.2"
 coil = "2.7.0"
-playServicesAuth = "21.5.1"
-playServicesLocation = "21.3.0"
+playServicesAuth = "22.0.0"
+playServicesLocation = "21.4.0"
 playServicesIdentity = "18.1.0"
-playServicesAds = "25.1.0"
-playServicesMaps = "20.0.0"
-mapsKtx = "6.0.1"
+playServicesAds = "25.5.0"
+playServicesMaps = "20.1.0"
+mapsKtx = "6.4.1"
 userMessagingPlatform = "4.0.0"
-facebookSdk = "18.1.3"
-kotlinxCoroutinesPlayServices = "1.10.2"
-googleServices = "4.4.4"
+facebookSdk = "19.0.1"
+kotlinxCoroutinesPlayServices = "1.11.0"
+googleServices = "4.5.0"
 androidx-biometric = "1.1.0"
 zxing = "3.5.4"
 natty = "0.13"
-slf4j = "1.7.36"
+slf4j = "2.0.20"
 googleAiGenerativeAi = "0.9.0"
 accompanist = "0.36.0"
 androidxCoreSplashscreen = "1.2.0"
 javaxInject = "1"
-billingKtx = "8.3.0"
+billingKtx = "9.1.0"
 retrofit = "3.0.0"
-okhttp = "5.3.2"
+okhttp = "5.5.1"
 moshi = "1.15.2"
-kotlinpoet = "2.2.0"
+kotlinpoet = "2.4.0"
 kotlinx-metadata-jvm = "0.9.0"
-calendarCompose = "2.10.0"
+calendarCompose = "2.10.1"
 ksp = "2.3.6"
-gson = "2.13.2"
-countryPicker = "3.0.0"
+gson = "2.15.0"
 playAppUpdate = "2.1.0"
-ui = "1.10.5"
-appcompat = "1.7.1"
-credentials = "1.3.0"
-googleid = "1.1.1"
+ui = "1.12.1"
+appcompat = "1.8.0"
+credentials = "1.6.0"
+googleid = "1.2.1"
 
 
 [libraries]
@@ -74,6 +72,7 @@ androidx-navigation-compose = { module = "androidx.navigation:navigation-compose
 androidx-navigation-ui = { module = "androidx.navigation:navigation-ui", version.ref = "navigationUi" }
 lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottie" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
+firebase-appcheck-playintegrity = { module = "com.google.firebase:firebase-appcheck-playintegrity" }
 firebase-auth-ktx = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-firestore-ktx = { group = "com.google.firebase", name = "firebase-firestore" }
 firebase-analytics-ktx = { group = "com.google.firebase", name = "firebase-analytics" }
@@ -96,9 +95,8 @@ androidx-material3 = { group = "androidx.compose.material3", name = "material3" 
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutinesPlayServices" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.3.0" }
+hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.4.0" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }
-libphonenumber = { module = "com.googlecode.libphonenumber:libphonenumber", version.ref = "libphonenumber" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "androidx-biometric" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 natty = { group = "com.joestelmach", name = "natty", version.ref = "natty" }
@@ -117,7 +115,6 @@ moshi-codegen = { module = "com.squareup.moshi:moshi-kotlin-codegen", version.re
 kotlinpoet = { module = "com.squareup:kotlinpoet", version.ref = "kotlinpoet" }
 kotlinx-metadata-jvm = { module = "org.jetbrains.kotlinx:kotlinx-metadata-jvm", version.ref = "kotlinx-metadata-jvm" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
-country-picker-compose = { module = "com.github.arpitkatiyar1999:Country-Picker", version.ref = "countryPicker" }
 play-app-update = { module = "com.google.android.play:app-update", version.ref = "playAppUpdate" }
 play-app-update-ktx = { module = "com.google.android.play:app-update-ktx", version.ref = "playAppUpdate" }
 foundation-layout = { module = "androidx.compose.foundation:foundation-layout" }

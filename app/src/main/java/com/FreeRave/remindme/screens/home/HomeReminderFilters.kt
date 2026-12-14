@@ -1,6 +1,7 @@
 package com.FreeRave.remindme.screens.home
 
 import com.FreeRave.remindme.model.Reminder
+import com.FreeRave.remindme.model.hasScheduledTime
 import com.FreeRave.remindme.model.QuickFilter
 import com.FreeRave.remindme.reminders.upcomingTime
 import java.util.Calendar
@@ -30,8 +31,9 @@ internal fun filterHomeReminders(
         val matchesTime = when (quickFilter) {
             QuickFilter.ALL -> true
             QuickFilter.TODAY, QuickFilter.THIS_WEEK ->
-                scheduledTime >= start.timeInMillis && scheduledTime < end.timeInMillis
-            QuickFilter.OVERDUE, QuickFilter.COMPLETED -> scheduledTime < currentTime
+                reminder.hasScheduledTime && scheduledTime >= start.timeInMillis && scheduledTime < end.timeInMillis
+            QuickFilter.OVERDUE -> reminder.hasScheduledTime && scheduledTime < currentTime
+            QuickFilter.COMPLETED -> reminder.locationCompleted || reminder.hasScheduledTime && scheduledTime < currentTime
         }
         matchesTime && (category == null || reminder.category == category) &&
             (search.isEmpty() || reminder.title.contains(search, ignoreCase = true) ||

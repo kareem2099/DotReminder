@@ -18,7 +18,6 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import com.FreeRave.remindme.R
 import com.FreeRave.remindme.screens.auth.*
-import com.FreeRave.remindme.screens.auth.components.SignUpPhoneFields
 import com.FreeRave.remindme.utils.ValidationUtils
 import com.FreeRave.remindme.utils.displayText
 import com.FreeRave.remindme.utils.getColor
@@ -40,7 +39,6 @@ internal fun SignUpForm(state: SignUpUiState, onEdit: (SignUpField, String) -> U
                 keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }))
             LoginEmailField(state.email, { onEdit(SignUpField.EMAIL, it) }, !state.busy,
                 state.submitted && validation.emailInvalid, onNext = { focus.moveFocus(FocusDirection.Down) })
-            SignUpPhoneFields(state, onEdit, state.submitted && validation.phoneInvalid)
         }
     }
     GlassSurface(Modifier.fillMaxWidth()) {

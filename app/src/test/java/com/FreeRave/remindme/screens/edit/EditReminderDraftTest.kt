@@ -6,6 +6,7 @@ import com.FreeRave.remindme.ui.reminder.HOUR_MILLIS
 import com.FreeRave.remindme.ui.reminder.ReminderFormError
 import com.FreeRave.remindme.ui.reminder.ReminderFormEvent
 import com.FreeRave.remindme.ui.reminder.applyTo
+import com.FreeRave.remindme.ui.reminder.shouldResetLocationCompleted
 import com.FreeRave.remindme.ui.reminder.toDraft
 import com.FreeRave.remindme.ui.reminder.update
 import com.FreeRave.remindme.ui.reminder.validate
@@ -116,5 +117,54 @@ class EditReminderDraftTest {
         val edited = state.copy(draft = state.draft.update(ReminderFormEvent.Title("Different title")))
         assertTrue(edited.hasChanges)
         assertFalse(edited.copy(draft = edited.draft.update(ReminderFormEvent.Title(original.title))).hasChanges)
+    }
+
+    @Test
+    fun editingOnlyTextOnCompletedLocationReminderPreservesCompletedState() {
+        val completed = original.copy(locationCompleted = true)
+        val updated = completed.toDraft()
+            .update(ReminderFormEvent.Title("Updated title"))
+            .applyTo(completed, now)
+        assertFalse(completed.shouldResetLocationCompleted(updated))
+        assertTrue(updated.locationCompleted)
+    }
+
+    @Test
+    fun editingLocationTriggerOnCompletedLocationReminderRearmsIt() {
+        val completed = original.copy(locationCompleted = true)
+        val movedPlace = completed.toDraft()
+            .update(ReminderFormEvent.Location(30.5, 31.5, 350f))
+            .applyTo(completed, now)
+        assertTrue(completed.shouldResetLocationCompleted(movedPlace))
+        assertFalse(movedPlace.locationCompleted)
+
+        val changedRadius = completed.toDraft()
+            .update(ReminderFormEvent.Location(30.0, 31.0, 500f))
+            .applyTo(completed, now)
+        assertTrue(completed.shouldResetLocationCompleted(changedRadius))
+        assertFalse(changedRadius.locationCompleted)
+
+        val changedTransition = completed.toDraft()
+            .update(ReminderFormEvent.Transition(2))
+            .applyTo(completed, now)
+        assertTrue(completed.shouldResetLocationCompleted(changedTransition))
+        assertFalse(changedTransition.locationCompleted)
+
+        val changedDwell = completed.toDraft()
+            .update(ReminderFormEvent.DwellTime(null))
+            .applyTo(completed, now)
+        assertTrue(completed.shouldResetLocationCompleted(changedDwell))
+        assertFalse(changedDwell.locationCompleted)
+    }
+
+    @Test
+    fun turningLocationOffOnCompletedLocationReminderClearsLocationCompleted() {
+        val completed = original.copy(locationCompleted = true)
+        val updated = completed.toDraft()
+            .update(ReminderFormEvent.LocationEnabled(false))
+            .applyTo(completed, now)
+        assertTrue(completed.shouldResetLocationCompleted(updated))
+        assertFalse(updated.isLocationBased)
+        assertFalse(updated.locationCompleted)
     }
 }

@@ -54,7 +54,8 @@ internal fun HomeScreenContent(
     onQuickFilterChange: (QuickFilter) -> Unit,
     onRefresh: () -> Unit,
     onDelete: (String) -> Unit,
-    onResetFilters: () -> Unit
+    onResetFilters: () -> Unit,
+    onCancelSnooze: (String) -> Unit = {}
 ) {
     val refreshState = rememberPullRefreshState(state.isRefreshing, onRefresh)
     GlassBackground {
@@ -124,7 +125,9 @@ internal fun HomeScreenContent(
                         reminders = state.reminders,
                         currentTime = currentTime,
                         onReminderClick = { onNavigate(Screen.Edit.createRoute(it.id)) },
-                        onDelete = onDelete
+                        onDelete = onDelete,
+                        snoozedUntilById = state.snoozedUntilById,
+                        onCancelSnooze = onCancelSnooze
                     )
                 }
                 PullRefreshIndicator(

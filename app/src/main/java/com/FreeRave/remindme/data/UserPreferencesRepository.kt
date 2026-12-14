@@ -10,9 +10,17 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class BiometricLockPreference(val enabled: Boolean = false, val ownerUid: String? = null) {
-    // Old enabled preferences have no owner: keep the session locked until the user authenticates.
-    fun protects(uid: String?) = !uid.isNullOrBlank() && enabled && (ownerUid == null || ownerUid == uid)
+data class BiometricLockPreference(
+    val enabled: Boolean = false,
+    val ownerUid: String? = null,
+    val protectedUids: Set<String> = emptySet()
+) {
+    // Per-UID protection prevents multi-account conflicts; legacy enabled preferences without an owner stay protected.
+    fun protects(uid: String?): Boolean {
+        if (uid.isNullOrBlank()) return false
+        if (uid in protectedUids) return true
+        return enabled && (ownerUid == null || ownerUid == uid)
+    }
 }
 
 // Define the DataStore instance at the top level
@@ -30,8 +38,9 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
         val DEFAULT_REMINDER_MINUTE = intPreferencesKey("default_reminder_minute") // Added key
         val REMEMBER_ME_ENABLED = booleanPreferencesKey("remember_me_enabled") // Added key
         val REMEMBERED_EMAIL = stringPreferencesKey("remembered_email") // Added key
-        val BIOMETRIC_LOGIN_ENABLED = booleanPreferencesKey("biometric_login_enabled") // Added key
+        val BIOMETRIC_LOGIN_ENABLED = booleanPreferencesKey("biometric_login_enabled")
         val BIOMETRIC_OWNER_UID = stringPreferencesKey("biometric_owner_uid")
+        val BIOMETRIC_PROTECTED_UIDS = stringSetPreferencesKey("biometric_protected_uids")
         val TWO_FACTOR_AUTH_ENABLED = booleanPreferencesKey("two_factor_auth_enabled")
         val TWO_FACTOR_AUTH_SECRET = stringPreferencesKey("two_factor_auth_secret")
         val APP_OPEN_ADS_ENABLED = booleanPreferencesKey("app_open_ads_enabled")
@@ -41,6 +50,7 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
         val MIDNIGHT_PURPLE_ADS_WATCHED = intPreferencesKey("midnight_purple_ads_watched")
         val CANDY_ADS_WATCHED = intPreferencesKey("candy_ads_watched")
         val CURRENT_SESSION_ID = stringPreferencesKey("current_session_id")
+        val CURRENT_SESSION_CONFIRMED = booleanPreferencesKey("current_session_confirmed")
     }
 
     // --- Notification Sound ---
@@ -151,18 +161,29 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
 
     // --- Biometric Login ---
     val biometricLockPreference: Flow<BiometricLockPreference> = context.dataStore.data.map { preferences ->
-        BiometricLockPreference(preferences[PreferencesKeys.BIOMETRIC_LOGIN_ENABLED] ?: false,
-            preferences[PreferencesKeys.BIOMETRIC_OWNER_UID])
+        BiometricLockPreference(
+            enabled = preferences[PreferencesKeys.BIOMETRIC_LOGIN_ENABLED] ?: false,
+            ownerUid = preferences[PreferencesKeys.BIOMETRIC_OWNER_UID],
+            protectedUids = preferences[PreferencesKeys.BIOMETRIC_PROTECTED_UIDS].orEmpty()
+        )
     }
 
     suspend fun saveBiometricLock(uid: String, isEnabled: Boolean) {
         require(uid.isNotBlank())
         context.dataStore.edit { preferences ->
-            val owner = preferences[PreferencesKeys.BIOMETRIC_OWNER_UID]
-            if (!isEnabled && owner != null && owner != uid) return@edit
-            preferences[PreferencesKeys.BIOMETRIC_LOGIN_ENABLED] = isEnabled
-            if (isEnabled) preferences[PreferencesKeys.BIOMETRIC_OWNER_UID] = uid
-            else preferences.remove(PreferencesKeys.BIOMETRIC_OWNER_UID)
+            val current = preferences[PreferencesKeys.BIOMETRIC_PROTECTED_UIDS].orEmpty().toMutableSet()
+            val legacyEnabled = preferences[PreferencesKeys.BIOMETRIC_LOGIN_ENABLED] ?: false
+            val legacyOwner = preferences[PreferencesKeys.BIOMETRIC_OWNER_UID]
+            // Preserve another account's legacy lock when migrating to per-UID storage.
+            if (legacyEnabled && !legacyOwner.isNullOrBlank()) {
+                current += legacyOwner
+            }
+            if (isEnabled) current += uid else current -= uid
+            if (current.isEmpty()) preferences.remove(PreferencesKeys.BIOMETRIC_PROTECTED_UIDS)
+            else preferences[PreferencesKeys.BIOMETRIC_PROTECTED_UIDS] = current
+            // Clear legacy single-slot keys once migrated or disabled for this account.
+            preferences.remove(PreferencesKeys.BIOMETRIC_LOGIN_ENABLED)
+            preferences.remove(PreferencesKeys.BIOMETRIC_OWNER_UID)
         }
     }
 
@@ -287,15 +308,30 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
             preferences[PreferencesKeys.CURRENT_SESSION_ID]
         }
 
-    suspend fun saveCurrentSessionId(sessionId: String) {
+    val currentSessionConfirmed: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.CURRENT_SESSION_CONFIRMED] ?: false
+        }
+
+    suspend fun saveCurrentSessionId(sessionId: String, confirmedRemote: Boolean = false) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.CURRENT_SESSION_ID] = sessionId
+            preferences[PreferencesKeys.CURRENT_SESSION_CONFIRMED] = confirmedRemote
+        }
+    }
+
+    suspend fun markCurrentSessionConfirmed(sessionId: String) {
+        context.dataStore.edit { preferences ->
+            if (preferences[PreferencesKeys.CURRENT_SESSION_ID] == sessionId) {
+                preferences[PreferencesKeys.CURRENT_SESSION_CONFIRMED] = true
+            }
         }
     }
 
     suspend fun clearCurrentSessionId() {
         context.dataStore.edit { preferences ->
             preferences.remove(PreferencesKeys.CURRENT_SESSION_ID)
+            preferences.remove(PreferencesKeys.CURRENT_SESSION_CONFIRMED)
         }
     }
 

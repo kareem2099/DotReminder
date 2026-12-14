@@ -58,6 +58,8 @@
     <string name="reminder_create">Create reminder</string>
     <string name="reminder_saving">Saving your reminder…</string>
     <string name="reminder_error_title">Give your reminder a title.</string>
+    <string name="reminder_error_title_too_long">Title must be %1$d characters or fewer.</string>
+    <string name="reminder_error_notes_too_long">Notes must be %1$d characters or fewer.</string>
     <string name="reminder_error_time">Choose a date and time in the future.</string>
     <string name="reminder_error_interval">Enter a repeat interval greater than zero.</string>
     <string name="reminder_error_end">The end date must be after the first reminder.</string>
@@ -85,4 +87,10 @@
     <string name="reminder_load_error_body">It may have been removed, or your connection may be unavailable.</string>
     <string name="reminder_retry">Try again</string>
     <string name="reminder_update_error">Couldn’t save your changes. Please try again.</string>
+    <string name="reminder_discard_title">Discard changes?</string>
+    <string name="reminder_discard_body">You have unsaved changes that will be lost if you go back.</string>
+    <string name="reminder_discard_confirm">Discard</string>
+    <string name="reminder_keep_editing">Keep editing</string>
+    <string name="reminder_ai_rate_limited">Too many AI requests right now. Wait %1$s or fill in the details manually.</string>
+    <string name="reminder_ai_offline_fallback">AI is unavailable right now — filled in basic details offline.</string>
 </resources>

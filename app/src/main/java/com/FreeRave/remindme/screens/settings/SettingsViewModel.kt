@@ -1,7 +1,6 @@
 package com.FreeRave.remindme.screens.settings
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.FreeRave.remindme.data.ThemeSetting
@@ -16,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class SoundOption(
@@ -65,7 +65,8 @@ class SettingsViewModel @Inject constructor(
         SnoozeOption("5 minutes", 5),
         SnoozeOption("10 minutes", 10),
         SnoozeOption("15 minutes", 15),
-        SnoozeOption("30 minutes", 30)
+        SnoozeOption("30 minutes", 30),
+        SnoozeOption("60 minutes", 60)
     )
 
     val selectedSoundResourceName: StateFlow<String> =
@@ -225,36 +226,14 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun clearAllReminders(onComplete: (Boolean) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) { // Use IO dispatcher for potentially long operation
-            _isDeleting.value = true
-            val userId = authService.getCurrentUserId()
-            if (userId.isBlank()) {
+        if (!_isDeleting.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            val success = try {
+                val userId = authService.getCurrentUserId()
+                withContext(Dispatchers.IO) { reminderService.deleteAllRemindersForUser(userId) }
+            } finally {
                 _isDeleting.value = false
-                onComplete(false) // Cannot delete without user ID
-                return@launch
             }
-
-            // Fetch all reminder IDs for the user to cancel notifications
-            // Note: This might be inefficient for a very large number of reminders.
-            // A more robust solution might involve a Cloud Function or server-side logic.
-            val reminderIds = mutableListOf<String>()
-            try {
-                 reminderService.getReminders(userId).first().forEach { reminderIds.add(it.id) }
-            } catch (e: Exception) {
-                 // Ignore error fetching IDs for cancellation, proceed with deletion attempt
-                 Log.e("SettingsVM", "Error fetching reminder IDs for cancellation", e)
-            }
-
-
-            val success = reminderService.deleteAllRemindersForUser(userId)
-
-            if (success) {
-                // Cancel all notifications for the deleted reminders
-                reminderIds.forEach { reminderId ->
-                    NotificationUtils.cancelNotification(application.applicationContext, reminderId)
-                }
-            }
-             _isDeleting.value = false
             onComplete(success)
         }
     }

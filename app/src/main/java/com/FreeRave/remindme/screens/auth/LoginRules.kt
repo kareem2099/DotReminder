@@ -12,9 +12,3 @@ internal fun validateLogin(email: String, password: String) = LoginValidation(
 
 internal fun rememberedEmailForForm(current: String, edited: Boolean, remember: Boolean, stored: String?): String =
     if (!edited && current.isEmpty() && remember) stored.orEmpty() else current
-
-internal fun canUnlockBiometricSession(
-    remember: Boolean, rememberedEmail: String?, biometricEnabled: Boolean, available: Boolean,
-    sessionId: String?, sessionEmail: String?
-): Boolean = remember && biometricEnabled && available && !sessionId.isNullOrBlank() &&
-    !rememberedEmail.isNullOrBlank() && !sessionEmail.isNullOrBlank() && rememberedEmail.equals(sessionEmail, ignoreCase = true)

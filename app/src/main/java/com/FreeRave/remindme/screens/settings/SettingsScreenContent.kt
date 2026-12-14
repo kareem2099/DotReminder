@@ -32,7 +32,11 @@ internal fun SettingsScreenContent(
     onSecurity: () -> Unit,
     onSignOut: () -> Unit,
     onSupport: () -> Unit,
-    onAppOpenAdsChanged: (Boolean) -> Unit
+    onAppOpenAdsChanged: (Boolean) -> Unit,
+    onPro: () -> Unit = {},
+    onBadges: () -> Unit = {},
+    onSavedPlaces: () -> Unit = {},
+    ownsPro: Boolean = false
 ) {
     GlassBackground {
         Scaffold(
@@ -77,8 +81,8 @@ internal fun SettingsScreenContent(
                     item(key = "account") {
                         SecuritySettingsSection(onSecurity, onSignOut, enabled = !state.isDeleting)
                     }
-                    item(key = "support") { SupportDeveloperSection(onSupport) }
-                    item(key = "ads") { AdPreferencesSection(state.appOpenAdsEnabled, onAppOpenAdsChanged) }
+                    item(key = "support") { SupportDeveloperSection(onSupport, onPro, onBadges, onSavedPlaces) }
+                    if (!ownsPro) item(key = "ads") { AdPreferencesSection(state.appOpenAdsEnabled, onAppOpenAdsChanged) }
                     item(key = "data") {
                         DataManagementSettingsSection(state.isDeleting) { onPanel(SettingsPanel.CLEAR_REMINDERS) }
                     }

@@ -25,7 +25,7 @@ import com.FreeRave.remindme.ui.theme.GlassBackground
 @Composable
 internal fun SupportScreenContent(
     state: SupportAdState, onBack: () -> Unit, onRequest: (SupportAdKind) -> Unit,
-    onCancel: () -> Unit, onThanked: () -> Unit, banner: @Composable () -> Unit
+    onCancel: () -> Unit, onThanked: () -> Unit, tips: @Composable () -> Unit = {}, banner: @Composable () -> Unit
 ) {
     GlassBackground {
         Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets.safeDrawing,
@@ -54,6 +54,7 @@ internal fun SupportScreenContent(
                             }
                         }
                     }
+                    item(key = "tips") { tips() }
                     item(key = "choices") {
                         Text(stringResource(R.string.support_choose), style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(top = 4.dp))

@@ -50,7 +50,8 @@ internal fun ReminderFormContent(
     onEvent: (ReminderFormEvent) -> Unit,
     mode: ReminderFormMode = ReminderFormMode.CREATE,
     referenceId: String? = null,
-    saveEnabled: Boolean = true
+    saveEnabled: Boolean = true,
+    onSavedPlaces: (() -> Unit)? = null
 ) {
     var customId by rememberSaveable { mutableStateOf("") }
     var datePicker by rememberSaveable { mutableStateOf(false) }
@@ -64,9 +65,9 @@ internal fun ReminderFormContent(
         if (validationRequest > 0 && errors.isNotEmpty()) {
             val detailsIndex = if (editing) 1 else 2
             val index = when {
-                ReminderFormError.TITLE in errors -> detailsIndex
-                errors.any { it == ReminderFormError.TIME || it == ReminderFormError.INTERVAL || it == ReminderFormError.END_TIME } -> detailsIndex + 1
-                else -> detailsIndex + 3
+                ReminderFormError.TITLE in errors || ReminderFormError.DESCRIPTION in errors -> detailsIndex
+                errors.any { it == ReminderFormError.LOCATION || it == ReminderFormError.TRIGGER } -> detailsIndex + 1
+                else -> detailsIndex + 2
             }
             listState.animateScrollToItem(index)
         }
@@ -99,7 +100,7 @@ internal fun ReminderFormContent(
                             Text(stringResource(R.string.reminder_reference, referenceId), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (editing && (draft.reminderTimeMillis ?: Long.MAX_VALUE) <= System.currentTimeMillis()) {
+                        if (editing && draft.needsTimeAlert && (draft.reminderTimeMillis ?: Long.MAX_VALUE) <= System.currentTimeMillis()) {
                             Text(stringResource(R.string.reminder_edit_overdue_hint), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -107,17 +108,19 @@ internal fun ReminderFormContent(
                 }
                 if (!editing) item(key = "prompt") { ReminderPromptSection(draft.prompt, isParsing, !isSaving, onEvent) }
                 item(key = "details") { ReminderDetailsSection(draft, errors, enabled, onEvent) }
-                item(key = "schedule") {
-                    ReminderScheduleSection(draft, errors, enabled, onDate = { datePicker = true },
-                        onTime = { timePicker = true }, onEndDate = { endDatePicker = true }, onEvent = onEvent)
+                item(key = "location") {
+                    ReminderLocationSection(draft, errors, enabled, { locationPicker = ReminderLocationPicker.CHOICE }, onEvent)
+                }
+                if (draft.needsTimeAlert) {
+                    item(key = "schedule") {
+                        ReminderScheduleSection(draft, errors, enabled, onDate = { datePicker = true },
+                            onTime = { timePicker = true }, onEndDate = { endDatePicker = true }, onEvent = onEvent)
+                    }
                 }
                 item(key = "category") {
                     ReminderCategorySection(draft.title, draft.description, draft.category, categories, enabled) {
                         onEvent(ReminderFormEvent.Category(it))
                     }
-                }
-                item(key = "location") {
-                    ReminderLocationSection(draft, errors, enabled, { locationPicker = ReminderLocationPicker.CHOICE }, onEvent)
                 }
                 if (!editing) item(key = "advanced") {
                     ReminderAdvancedSection(customId, enabled, { customId = it }) { onEvent(ReminderFormEvent.SaveTemplate) }
@@ -136,5 +139,5 @@ internal fun ReminderFormContent(
         onDismiss = { endDatePicker = false }) {
         onEvent(ReminderFormEvent.EndTime(it)); endDatePicker = false
     }
-    ReminderLocationDialogs(locationPicker, draft, { locationPicker = it }, onEvent)
+    ReminderLocationDialogs(locationPicker, draft, { locationPicker = it }, onEvent, onSavedPlaces)
 }

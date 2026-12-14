@@ -52,4 +52,30 @@ class AuthSessionRecorderTest {
         }
         assertEquals(0, remoteCalls)
     }
+
+    @Test fun touchActiveSessionUpdatesRemoteOnlyForMatchingSignedInAccount() = runBlocking {
+        var updated: String? = null
+        assertTrue(touchAuthSession("user", { "user" }, { "session-42" }, { updated = it; true }))
+        assertEquals("session-42", updated)
+
+        updated = null
+        assertFalse(touchAuthSession("user", { "other" }, { "session-42" }, { updated = it; true }))
+        assertNull(updated)
+
+        assertFalse(touchAuthSession("user", { "user" }, { "" }, { updated = it; true }))
+        assertNull(updated)
+    }
+
+    @Test fun touchActiveSessionSkipsRemoteUpdateIfAccountChangesDuringPreferenceRead() = runBlocking {
+        var uid = "first"
+        var updates = 0
+        val result = touchAuthSession("first", { uid }, { uid = "second"; "session-1" }, { updates++; true })
+        assertFalse(result)
+        assertEquals(0, updates)
+    }
+
+    @Test fun touchActiveSessionSwallowsRemoteFailuresWithoutCrashing() = runBlocking {
+        val result = touchAuthSession("user", { "user" }, { "session-1" }, { throw IllegalStateException("offline") })
+        assertFalse(result)
+    }
 }

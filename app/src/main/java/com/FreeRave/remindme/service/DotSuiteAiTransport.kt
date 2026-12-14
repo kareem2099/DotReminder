@@ -1,11 +1,14 @@
 package com.FreeRave.remindme.service
 
 import com.FreeRave.remindme.security.AuthNetworkTimeout
+import com.FreeRave.remindme.security.authNetworkCall
 import com.FreeRave.remindme.security.awaitAuth
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,9 +23,13 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal class FirebaseAiAccountSession(private val auth: FirebaseAuth) : AiAccountSession {
-    override fun currentUid(): String? = auth.currentUser?.uid
+    override fun currentUid(): String? =
+        auth.currentUser?.takeUnless { it.requiresEmailVerification() }?.uid
+
     override suspend fun idToken(expectedUid: String, forceRefresh: Boolean): String {
-        val user = auth.currentUser?.takeIf { it.uid == expectedUid } ?: throw AiServiceUnavailableException()
+        val user = auth.currentUser
+            ?.takeIf { it.uid == expectedUid && !it.requiresEmailVerification() }
+            ?: throw AiServiceUnavailableException()
         return try { user.getIdToken(forceRefresh).awaitAuth().token.orEmpty() }
         catch (error: CancellationException) { throw error }
         catch (_: FirebaseNetworkException) { throw IOException("Authentication connection unavailable") }
@@ -39,10 +46,11 @@ internal class DotSuiteAiTransport : AiBackendTransport {
     override suspend fun send(token: String, request: AiBackendRequest): AiBackendResponse {
         val payload = JSONObject().put("operation", request.operation).put("text", request.text)
             .put("nowMillis", request.nowMillis).put("timeZone", request.timeZone).toString()
-        val httpRequest = Request.Builder().url("https://dotsuite.dev/api/dotreminder/ai")
+        val builder = Request.Builder().url("https://dotsuite.dev/api/dotreminder/ai")
             .header("Authorization", "Bearer $token").header("Accept", "application/json")
-            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
-        val call = client.newCall(httpRequest)
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        appCheckToken()?.let { builder.header("X-Firebase-AppCheck", it) }
+        val call = client.newCall(builder.build())
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -65,5 +73,16 @@ internal class DotSuiteAiTransport : AiBackendTransport {
                 }
             })
         }
+    }
+
+    private suspend fun appCheckToken(): String? = try {
+        authNetworkCall(timeoutMillis = 4_000) {
+            FirebaseAppCheck.getInstance().getAppCheckToken(false).await().token.takeIf(String::isNotBlank)
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        // During rollout the gateway can still accept authenticated requests without attestation.
+        null
     }
 }

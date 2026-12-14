@@ -6,6 +6,7 @@ internal sealed interface ReminderFormEvent {
     data class Prompt(val value: String) : ReminderFormEvent
     data class Category(val value: String) : ReminderFormEvent
     data class Time(val value: Long) : ReminderFormEvent
+    data class TimeAlert(val enabled: Boolean) : ReminderFormEvent
     data class Recurring(val enabled: Boolean) : ReminderFormEvent
     data class Interval(val value: Long?) : ReminderFormEvent
     data class EndTime(val value: Long?) : ReminderFormEvent

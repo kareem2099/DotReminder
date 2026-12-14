@@ -22,4 +22,8 @@ sealed class Screen(val route: String) {
     object Categories : Screen("categories") // Added Categories screen
     object Templates : Screen("templates") // Added Templates screen
     object Support : Screen("support") // Added Support screen
+    object Pro : Screen("pro")
+    object Badges : Screen("badges")
+    object SavedPlaces : Screen("saved_places")
+    object PickSavedPlace : Screen("pick_saved_place")
 }

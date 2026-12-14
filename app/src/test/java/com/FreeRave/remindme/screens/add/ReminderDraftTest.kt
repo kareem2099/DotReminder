@@ -1,9 +1,14 @@
 package com.FreeRave.remindme.screens.add
 
+import com.FreeRave.remindme.model.Reminder
 import com.FreeRave.remindme.ui.reminder.DAY_MILLIS
 import com.FreeRave.remindme.ui.reminder.HOUR_MILLIS
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_CATEGORY_LENGTH
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_DESCRIPTION_LENGTH
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_TITLE_LENGTH
 import com.FreeRave.remindme.ui.reminder.ReminderDraft
 import com.FreeRave.remindme.ui.reminder.ReminderFormError
+import com.FreeRave.remindme.ui.reminder.applyTo
 import com.FreeRave.remindme.ui.reminder.validate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +27,25 @@ class ReminderDraftTest {
     fun blankTitleAndPastTimeHaveSeparateFieldErrors() {
         assertEquals(setOf(ReminderFormError.TITLE, ReminderFormError.TIME),
             valid.copy(title = "  ", reminderTimeMillis = now - 1).validate(now))
+    }
+
+    @Test
+    fun titleAndNotesExceedingFirestoreBoundsAreRejected() {
+        assertTrue(valid.copy(title = "a".repeat(MAX_REMINDER_TITLE_LENGTH)).validate(now).isEmpty())
+        assertEquals(setOf(ReminderFormError.TITLE),
+            valid.copy(title = "a".repeat(MAX_REMINDER_TITLE_LENGTH + 1)).validate(now))
+
+        assertTrue(valid.copy(description = "b".repeat(MAX_REMINDER_DESCRIPTION_LENGTH)).validate(now).isEmpty())
+        assertEquals(setOf(ReminderFormError.DESCRIPTION),
+            valid.copy(description = "b".repeat(MAX_REMINDER_DESCRIPTION_LENGTH + 1)).validate(now))
+    }
+
+    @Test
+    fun categoryIsTrimmedAndCappedToFirestoreBoundOnApply() {
+        val oversized = "  " + "c".repeat(MAX_REMINDER_CATEGORY_LENGTH + 25) + "  "
+        val applied = valid.copy(category = oversized).applyTo(Reminder(userId = "u1"), now)
+        assertEquals(MAX_REMINDER_CATEGORY_LENGTH, applied.category.length)
+        assertEquals("c".repeat(MAX_REMINDER_CATEGORY_LENGTH), applied.category)
     }
 
     @Test

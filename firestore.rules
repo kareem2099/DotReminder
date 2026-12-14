@@ -1,34 +1,125 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users can read and write their own user documents
+    function optStr(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function optBool(data, field) {
+      return !(field in data) || data[field] == null || data[field] is bool;
+    }
+
+    function optTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
+    // Blocks unverified email accounts from reading/writing reminder data while allowing
+    // verified email accounts, federated accounts without email, and registration profile/session setup.
+    function verifiedOrNoEmail() {
+      return !('email' in request.auth.token)
+        || request.auth.token.email == ''
+        || request.auth.token.email_verified == true;
+    }
+
+    function validUser(data, userId) {
+      return data.keys().hasOnly(['id', 'name', 'email', 'phone', 'isEmailVerified', 'photoUrl', 'provider'])
+        && optStr(data, 'id', 128)
+        && (!('id' in data) || data.id == null || data.id == userId)
+        && optStr(data, 'name', 200)
+        && optStr(data, 'email', 320)
+        && optStr(data, 'phone', 32)
+        && optBool(data, 'isEmailVerified')
+        && optStr(data, 'photoUrl', 2048)
+        && optStr(data, 'provider', 32);
+    }
+
+    function validSession(data, sessionId) {
+      return sessionId.size() <= 128
+        && data.keys().hasOnly(['sessionId', 'deviceName', 'deviceModel', 'loginTime', 'lastActive'])
+        && optStr(data, 'sessionId', 128)
+        && (!('sessionId' in data) || data.sessionId == null || data.sessionId == sessionId)
+        && optStr(data, 'deviceName', 128)
+        && optStr(data, 'deviceModel', 128)
+        && optTimestamp(data, 'loginTime')
+        && optTimestamp(data, 'lastActive');
+    }
+
+    function validCategory(data) {
+      return data.keys().hasOnly(['id', 'userId', 'name', 'colorHex', 'description', 'icon', 'isPredefined', 'createdAt', 'updatedAt'])
+        && optStr(data, 'id', 128)
+        && optStr(data, 'userId', 128)
+        && optStr(data, 'name', 120)
+        && optStr(data, 'colorHex', 16)
+        && optStr(data, 'description', 1000)
+        && optStr(data, 'icon', 32);
+    }
+
+    function validReminder(data) {
+      return data.keys().hasOnly([
+          'id', 'customId', 'title', 'description', 'time', 'reminderTime', 'userId', 'category',
+          'isRecurring', 'recurring', 'recurrenceIntervalMillis', 'recurrenceEndTime',
+          'isLocationBased', 'locationBased', 'latitude', 'longitude', 'geofenceRadius',
+          'geofenceTransitionType', 'geofenceDwellTimeMillis', 'geofencePriority', 'locationCompleted'
+        ])
+        && optStr(data, 'id', 128)
+        && optStr(data, 'customId', 128)
+        && optStr(data, 'userId', 128)
+        && optStr(data, 'title', 300)
+        && optStr(data, 'description', 4000)
+        && optStr(data, 'category', 120);
+    }
+
+    function validTemplate(data) {
+      return data.keys().hasOnly([
+          'id', 'userId', 'name', 'title', 'description', 'category',
+          'isRecurring', 'recurrenceIntervalMillis', 'isLocationBased', 'createdAt', 'updatedAt'
+        ])
+        && optStr(data, 'id', 128)
+        && optStr(data, 'userId', 128)
+        && optStr(data, 'name', 120)
+        && optStr(data, 'title', 300)
+        && optStr(data, 'description', 4000)
+        && optStr(data, 'category', 120);
+    }
+
+    // Users can read and write their own user documents and sessions (bounded schema)
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId && validUser(request.resource.data, userId);
+      allow delete: if request.auth != null && request.auth.uid == userId;
 
       match /sessions/{sessionId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null && request.auth.uid == userId && validSession(request.resource.data, sessionId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
     }
 
-    // Categories: Users can read, create, update, and delete their own categories
+    // Categories: Verified owners only
     match /categories/{categoryId} {
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && verifiedOrNoEmail() && request.resource.data.userId == request.auth.uid && validCategory(request.resource.data);
+      allow update: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid && validCategory(request.resource.data);
+      allow delete: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid;
     }
 
-    // Reminders: Users can read, create, update, and delete their own reminders
+    // Reminders: Verified owners only
     match /reminders/{reminderId} {
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && verifiedOrNoEmail() && request.resource.data.userId == request.auth.uid && validReminder(request.resource.data);
+      allow update: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid && validReminder(request.resource.data);
+      allow delete: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid;
     }
 
-    // Reminder Templates: Users can read, create, update, and delete their own templates
+    // Reminder Templates: Verified owners only
     match /reminder_templates/{templateId} {
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && verifiedOrNoEmail() && request.resource.data.userId == request.auth.uid && validTemplate(request.resource.data);
+      allow update: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid && validTemplate(request.resource.data);
+      allow delete: if request.auth != null && verifiedOrNoEmail() && resource.data.userId == request.auth.uid;
     }
   }
 }

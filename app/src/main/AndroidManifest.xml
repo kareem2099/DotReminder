@@ -15,11 +15,12 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" /> <!-- Required for SIM card country code detection -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /> <!-- Added Coarse Location Permission -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> <!-- Added Fine Location Permission for geofencing -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="com.android.vending.CHECK_LICENSE" />
     <!-- For older versions, if not using USE_EXACT_ALARM -->
@@ -51,7 +52,7 @@
 
     <application
         android:name=".RemindMeApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -87,12 +88,7 @@
             android:name="com.facebook.FacebookActivity"
             android:configChanges="keyboard|keyboardHidden|screenLayout|screenSize|orientation"
             android:label="@string/app_name"
-            android:exported="true" />
-
-        <provider
-            android:name="com.facebook.FacebookContentProvider"
-            android:authorities="com.facebook.app.FacebookContentProvider1715171592445158.com.FreeRave.remindme"
-            android:exported="true" />
+            android:exported="false" />
 
         <activity
             android:name="com.facebook.CustomTabActivity"
@@ -120,13 +116,6 @@
             </intent-filter>
         </activity>
 
-        <!-- SplashActivity is no longer the launcher -->
-        <activity
-            android:name="com.FreeRave.SplashActivity"
-            android:exported="false"
-            android:theme="@style/Theme.RemindMeApp"
-            android:resizeableActivity="true" />
-
 
 
         <!-- Google Sign-In Activity -->
@@ -150,18 +139,12 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
-        <receiver
-            android:name=".utils.GeofenceBroadcastReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.android.gms.location.ACTION_GEOFENCE_EVENT" />
-            </intent-filter>
-        </receiver>
+        <receiver android:name=".utils.GeofenceBroadcastReceiver" android:exported="false" />
 
         <receiver
             android:name=".utils.BootReceiver"
@@ -169,27 +152,16 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-
-        <!-- Location Notification Receiver -->
-        <receiver
-            android:name=".utils.LocationNotificationReceiver"
-            android:enabled="true"
-            android:exported="false" />
-
-        <!-- Geofence Event Service -->
-        <service
-            android:name=".service.GeofenceEventService"
-            android:enabled="true"
-            android:exported="false" />
 
         <!-- Boot Event Service -->
         <service
             android:name=".service.BootEventService"
             android:enabled="true"
             android:permission="android.permission.BIND_JOB_SERVICE"
-            android:exported="true" />
+            android:exported="false" />
 
         <!-- Quick Add Reminder Widget -->
         <receiver

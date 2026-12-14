@@ -57,10 +57,12 @@ object ValidationUtils {
         return name.trim().isNotEmpty()
     }
 
+    private const val FIREBASE_SPECIAL_CHARS = "^$*.[]{}()?\"!@#%&/\\,><':;|_~`+=-"
+
     fun isValidPassword(password: String): Boolean {
-        // A password is valid if its strength is Medium or Strong
-        val strength = calculatePasswordStrength(password)
-        return strength == PasswordStrength.MEDIUM || strength == PasswordStrength.STRONG
+        val req = checkPasswordRequirements(password)
+        return req.minLength && password.length <= 4096 &&
+            req.hasUpperCase && req.hasLowerCase && req.hasDigit && req.hasSpecialChar
     }
 
     fun doPasswordsMatch(password: String, confirmPassword: String): Boolean {
@@ -75,7 +77,7 @@ object ValidationUtils {
         if (password.any { it.isDigit() }) score++
         if (password.any { it.isLowerCase() }) score++
         if (password.any { it.isUpperCase() }) score++
-        if (password.any { !it.isLetterOrDigit() }) score++ // Special character
+        if (password.any { it in FIREBASE_SPECIAL_CHARS }) score++ // Firebase special character
 
         return when (score) {
             1 -> PasswordStrength.WEAK
@@ -91,12 +93,7 @@ object ValidationUtils {
             hasLowerCase = password.any { it.isLowerCase() },
             hasUpperCase = password.any { it.isUpperCase() },
             hasDigit = password.any { it.isDigit() },
-            hasSpecialChar = password.any { !it.isLetterOrDigit() }
+            hasSpecialChar = password.any { it in FIREBASE_SPECIAL_CHARS }
         )
-    }
-
-    fun isValidPhoneNumber(phone: String): Boolean {
-        // Simple validation - at least 8 digits
-        return phone.length >= 8 && phone.all { it.isDigit() }
     }
 }

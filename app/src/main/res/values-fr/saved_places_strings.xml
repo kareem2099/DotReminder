@@ -1,0 +1,14 @@
+<resources>
+    <string name="saved_places_title">Lieux enregistrés</string>
+    <string name="saved_places_hint">Enregistrez vos lieux habituels, comme la maison ou le travail</string>
+    <string name="saved_places_pro">Les lieux enregistrés sont inclus dans DotReminder Pro.</string>
+    <string name="saved_places_error">Impossible de charger les lieux enregistrés. Réessayez.</string>
+    <string name="saved_places_empty">Enregistrez un lieu pour le réutiliser dans vos rappels.</string>
+    <string name="saved_places_add">Ajouter un lieu</string>
+    <string name="saved_places_use">Utiliser ce lieu</string>
+    <string name="saved_places_name">Nom du lieu</string>
+    <string name="saved_places_duplicate">Un lieu porte déjà ce nom.</string>
+    <string name="saved_places_remove">Supprimer le lieu</string>
+    <string name="saved_places_remove_message">Retirer « %1$s » de vos lieux enregistrés ?</string>
+    <string name="saved_places_edit">Modifier le lieu</string>
+</resources>

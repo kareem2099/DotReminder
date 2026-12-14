@@ -2,6 +2,16 @@
     <string name="reminder_alert_due">Your reminder is due.</string>
     <string name="reminder_alert_dismiss">Dismiss</string>
     <string name="reminder_alert_snooze">Snooze %1$d min</string>
+    <string name="reminder_alert_snooze_hours">Snooze %1$d hr</string>
+    <string name="reminder_alert_snoozed_badge">Snoozed %1$d×</string>
+    <string name="reminder_snooze_channel_name">Snoozed Reminders</string>
+    <string name="reminder_snooze_channel_desc">Quiet status while a reminder is snoozed</string>
+    <string name="reminder_snooze_status_title">Snoozed until %1$s</string>
+    <string name="reminder_snooze_cancel">Cancel snooze</string>
+    <string name="reminder_alert_locked_title">DotReminder</string>
+    <string name="reminder_alert_locked_body">Open DotReminder to view this reminder.</string>
+    <string name="reminder_snoozed_until_chip">Snoozed until %1$s</string>
+    <string name="reminder_widget_snoozed_time">Snoozed · %1$s</string>
     <string name="reminder_alert_access_title">Allow reminder alerts</string>
     <string name="reminder_alert_access_intro">Allow notifications so your reminders can appear and play a sound at their scheduled time.</string>
     <string name="reminder_alert_channel_intro">Reminder alerts are turned off in your phone settings. Enable them before saving this reminder.</string>

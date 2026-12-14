@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.FreeRave.remindme.R
 import com.FreeRave.remindme.model.Reminder
+import com.FreeRave.remindme.model.hasScheduledTime
 import com.FreeRave.remindme.reminders.upcomingTime
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -59,7 +60,7 @@ fun WelcomeSection(
     val displayName = userName?.trim()?.takeIf { it.isNotEmpty() }
         ?: stringResource(R.string.home_greeting_default_name)
     val upcoming = reminders.count { it.upcomingTime(currentTime) >= currentTime }
-    val overdue = reminders.size - upcoming
+    val overdue = reminders.count { it.hasScheduledTime && it.upcomingTime(currentTime) < currentTime }
 
     Column(modifier.fillMaxWidth()) {
         Text(

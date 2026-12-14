@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal enum class AppLockPhase { CHECKING, OPEN, LOCKED, AUTHENTICATING, SIGNING_OUT }
-internal enum class AppLockError { CANCELLED, UNAVAILABLE, LOCKOUT, FAILED, PREFERENCES, SIGN_OUT }
+internal enum class AppLockError { CANCELLED, UNAVAILABLE, LOCKOUT, FAILED, BIOMETRIC_CHANGED, PREFERENCES, SIGN_OUT }
 internal data class AppLockState(
     val phase: AppLockPhase = AppLockPhase.CHECKING, val accountId: String? = null,
     val required: Boolean = false, val revision: Long = 0, val error: AppLockError? = null
@@ -22,6 +22,18 @@ internal class AppLockController {
     private var pending: BiometricAttempt? = null
     private var ready = false
     private var signingOut = false
+    private var signInAttempt: Long? = null
+
+    fun beginSignIn(): Long = (++sequence).also {
+        signInAttempt = it
+        publish()
+    }
+
+    fun cancelSignIn(attempt: Long) {
+        if (signInAttempt != attempt) return
+        signInAttempt = null
+        publish()
+    }
 
     fun checkingPolicy(uid: String) {
         if (uid != state.value.accountId) {
@@ -58,7 +70,8 @@ internal class AppLockController {
     private fun invalidate() { epoch++; pending = null; grantUid = null }
 
     fun begin(uid: String): BiometricAttempt? {
-        if (!ready || !foreground || signingOut || state.value.accountId != uid || pending != null) return null
+        if (!ready || !foreground || signingOut || signInAttempt != null ||
+            state.value.accountId != uid || pending != null) return null
         return BiometricAttempt(++sequence, uid, epoch).also { pending = it; publish() }
     }
     fun accept(attempt: BiometricAttempt): Boolean {
@@ -77,14 +90,15 @@ internal class AppLockController {
     }
 
     /** Called only after a complete Firebase sign-in, including any required MFA. */
-    fun verifiedSignIn(uid: String) {
-        if (signingOut) return
+    fun verifiedSignIn(uid: String, attempt: Long) {
+        if (signingOut || signInAttempt != attempt) return
+        signInAttempt = null
         grantUid = uid
         pending = null
         mutableState.value = state.value.copy(error = state.value.error.takeUnless { ready })
         publish()
     }
-    fun beginSignOut() { signingOut = true; invalidate(); publish() }
+    fun beginSignOut() { signingOut = true; signInAttempt = null; invalidate(); publish() }
     fun finishSignOut(success: Boolean) {
         signingOut = false
         if (success) { ready = true; mutableState.value = state.value.copy(accountId = null, required = false, error = null) }
@@ -97,6 +111,7 @@ internal class AppLockController {
             signingOut -> AppLockPhase.SIGNING_OUT
             !ready -> AppLockPhase.CHECKING
             current.accountId == null || !current.required -> AppLockPhase.OPEN
+            signInAttempt != null -> AppLockPhase.CHECKING
             foreground && grantUid == current.accountId -> AppLockPhase.OPEN
             pending != null -> AppLockPhase.AUTHENTICATING
             else -> AppLockPhase.LOCKED

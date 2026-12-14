@@ -1,0 +1,17 @@
+<resources>
+    <string name="location_alert_channel">Location reminders</string>
+    <string name="location_alert_enter">You entered the reminder area.</string>
+    <string name="location_alert_exit">You left the reminder area.</string>
+    <string name="location_alert_dwell">You stayed in the reminder area.</string>
+    <string name="location_alert_access_title">Location reminder access</string>
+    <string name="location_alert_precise">Allow precise location so DotReminder can detect when you reach or leave the area you chose.</string>
+    <string name="location_alert_background">DotReminder uses your location in the background, even when the app is closed, to notify you when you arrive, leave, or stay in an area you chose for a reminder.</string>
+    <string name="location_alert_enable">Turn on your device’s location to activate this location reminder.</string>
+    <string name="location_alert_settings_option">In app settings, open Permissions, then Location, and select “%1$s”.</string>
+    <string name="location_alert_saved_without_registration">Reminder saved. The location alert could not be activated on this device.</string>
+    <string name="location_alert_only">Location only</string>
+    <string name="location_alert_with_time">Location and time</string>
+    <string name="location_alert_arrived">I arrived</string>
+    <string name="location_alert_done">Done</string>
+    <string name="location_alert_completed">Location reminder completed</string>
+</resources>

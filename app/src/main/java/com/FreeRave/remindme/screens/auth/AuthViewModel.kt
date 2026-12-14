@@ -1,11 +1,9 @@
 package com.FreeRave.remindme.screens.auth
 
 import android.content.Context
-import androidx.activity.result.ActivityResult
 import androidx.lifecycle.ViewModel
-import android.content.Intent
-import androidx.activity.ComponentActivity 
-import androidx.fragment.app.FragmentActivity 
+import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 
 import androidx.lifecycle.viewModelScope
 import com.FreeRave.remindme.data.UserPreferencesRepository
@@ -17,11 +15,13 @@ import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.CancellationException
-import com.FreeRave.remindme.service.BiometricAuthManager 
-import com.FreeRave.remindme.service.BiometricAvailability 
+import com.FreeRave.remindme.service.BiometricAuthManager
+import com.FreeRave.remindme.service.BiometricAvailability
+import com.FreeRave.remindme.service.BiometricKeyInvalidatedException
 import com.FreeRave.remindme.service.FacebookSignInOnlyService
 import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
-import com.FreeRave.remindme.service.GoogleAuthServiceInterface 
+import com.FreeRave.remindme.service.GoogleAuthServiceInterface
+import com.FreeRave.remindme.widget.UpcomingRemindersWidgetProvider
 
 import com.google.firebase.auth.FirebaseAuth 
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,6 +36,9 @@ import com.google.firebase.auth.FirebaseAuthMultiFactorException
 import com.FreeRave.remindme.security.lock.AppLockSession
 import com.FreeRave.remindme.security.lock.AppLockError
 import com.FreeRave.remindme.security.AuthNetworkTimeout
+import com.FreeRave.remindme.security.AuthRateLimiter
+import com.FreeRave.remindme.security.RateLimitAction
+import com.FreeRave.remindme.security.recordAuthFailure
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
 
@@ -49,6 +52,7 @@ class AuthViewModel @Inject constructor(
     private val biometricAuthManager: BiometricAuthManager, // Injected BiometricAuthManager
     private val sessionRecorder: AuthSessionRecorder,
     private val appLockSession: AppLockSession,
+    private val rateLimiter: AuthRateLimiter,
     @ApplicationContext private val applicationContext: Context // Injected ApplicationContext
 ) : ViewModel() {
 
@@ -63,18 +67,22 @@ class AuthViewModel @Inject constructor(
 
     private enum class MfaPurpose { LOGIN, PASSWORD_CHANGE }
     private var mfaPurpose: MfaPurpose? = null
+    private var signInAttempt: Long? = null
     private val secondFactor = MfaChallengeController(viewModelScope,
         onVerified = { user ->
             val purpose = mfaPurpose
             mfaPurpose = null
             if (purpose == MfaPurpose.LOGIN) acceptAuthenticatedUser(user)
-            else if (purpose == MfaPurpose.PASSWORD_CHANGE) _changePasswordState.value = ChangePasswordState.Success(
-                applicationContext.getString(R.string.mfa_password_changed))
+            else if (purpose == MfaPurpose.PASSWORD_CHANGE) {
+                rateLimiter.reset(RateLimitAction.PASSWORD_CHANGE)
+                _changePasswordState.value = ChangePasswordState.Success(
+                    applicationContext.getString(R.string.mfa_password_changed))
+            }
         }, onCancelled = {
             if (mfaPurpose == MfaPurpose.PASSWORD_CHANGE) _changePasswordState.value = ChangePasswordState.Idle
             else cancelLogin()
             mfaPurpose = null
-        })
+        }, rateLimiter = rateLimiter)
     internal val secondFactorState = secondFactor.state
     internal fun selectSecondFactor(id: String) = secondFactor.select(id)
     internal fun verifySecondFactor(code: String) = secondFactor.verify(code)
@@ -85,6 +93,11 @@ class AuthViewModel @Inject constructor(
         if (mfaPurpose == MfaPurpose.PASSWORD_CHANGE) _changePasswordState.value = ChangePasswordState.Idle
         if (mfaPurpose == MfaPurpose.LOGIN) cancelLogin()
         mfaPurpose = null
+    }
+
+    internal fun onLoginScreenDisposed() {
+        // A successful Firebase task may update its auth listener before the MFA callback runs.
+        if (mfaPurpose == MfaPurpose.LOGIN && secondFactorState.value?.busy != true) clearSecondFactor()
     }
 
     private val _rememberMeEnabled = MutableStateFlow(false)
@@ -98,8 +111,6 @@ class AuthViewModel @Inject constructor(
 
     private val _biometricAuthState = MutableStateFlow<BiometricAuthState>(BiometricAuthState.Idle)
     val biometricAuthState: StateFlow<BiometricAuthState> = _biometricAuthState
-    private var biometricAttemptCount = 0
-    private val maxBiometricAttempts = 5
 
 
     init {
@@ -153,6 +164,8 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun requiresEmailVerification(): Boolean = firebaseAuthService.requiresEmailVerification()
+
     fun userToggledRememberMe(isEnabled: Boolean) {
         _preferenceError.value = null
         viewModelScope.launch {
@@ -162,59 +175,84 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun updateBiometricPreferenceDirectly(isEnabled: Boolean, onResult: (Boolean) -> Unit = {}) {
-        val uid = firebaseAuth.currentUser?.uid ?: return
-        viewModelScope.launch {
-            try {
-                if (isEnabled) { onResult(false); return@launch }
-                userPreferencesRepository.saveBiometricLock(uid, false)
-                onResult(true)
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { onResult(false) }
-        }
-    }
-
     private var setupPrompt: androidx.biometric.BiometricPrompt? = null
     fun cancelBiometricSetup() { setupPrompt?.cancelAuthentication(); setupPrompt = null }
 
-    fun attemptToEnableBiometricLogin(activity: FragmentActivity, onResult: (Boolean, String?) -> Unit) {
+    /**
+     * Enables or disables Biometric App Lock. Both enabling and disabling require a hardware-backed
+     * BIOMETRIC_STRONG check when biometrics are available on the device.
+     */
+    fun attemptToChangeBiometricLock(
+        activity: FragmentActivity,
+        enable: Boolean,
+        onResult: (Boolean, String?) -> Unit
+    ) {
         if (_biometricAuthState.value is BiometricAuthState.Authenticating) return
         val uid = firebaseAuth.currentUser?.uid ?: return
-        if (getBiometricAvailability() != BiometricAvailability.AVAILABLE) {
-            onResult(false, applicationContext.getString(R.string.app_lock_unavailable)); return
+        val availability = getBiometricAvailability()
+        if (availability != BiometricAvailability.AVAILABLE) {
+            if (enable) {
+                onResult(false, applicationContext.getString(R.string.app_lock_unavailable))
+                return
+            }
+            // If biometrics were removed from OS settings while unlocked, allow turning off lock cleanly.
+            saveBiometricLockPreference(uid, isEnabled = false, onResult = onResult)
+            return
         }
         val attempt = appLockSession.controller.begin(uid) ?: return
         _biometricAuthState.value = BiometricAuthState.Authenticating
         try {
-            setupPrompt = biometricAuthManager.authenticate(activity,
+            setupPrompt = biometricAuthManager.authenticate(
+                activity = activity,
                 title = applicationContext.getString(R.string.app_lock_setting),
                 subtitle = applicationContext.getString(R.string.app_lock_prompt),
+                recreateKeyIfInvalidated = enable,
                 onSuccess = {
                     setupPrompt = null
                     if (firebaseAuth.currentUser?.uid != uid || !appLockSession.controller.accept(attempt)) {
                         _biometricAuthState.value = BiometricAuthState.Idle
                         onResult(false, applicationContext.getString(R.string.app_lock_cancelled))
-                    } else viewModelScope.launch {
-                        try {
-                            userPreferencesRepository.saveBiometricLock(uid, true)
-                            _biometricAuthState.value = BiometricAuthState.Idle
-                            onResult(true, applicationContext.getString(R.string.app_lock_enabled))
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) {
-                            _biometricAuthState.value = BiometricAuthState.Idle
-                            onResult(false, applicationContext.getString(R.string.app_lock_failed))
-                        }
+                    } else {
+                        saveBiometricLockPreference(uid, isEnabled = enable, onResult = onResult)
                     }
-                }, onFailedAttempt = { }, onError = { _, _ ->
+                },
+                onFailedAttempt = { },
+                onError = { _, _ ->
                     setupPrompt = null
                     appLockSession.controller.reject(attempt, AppLockError.CANCELLED)
                     _biometricAuthState.value = BiometricAuthState.Idle
                     onResult(false, applicationContext.getString(R.string.app_lock_cancelled))
-                })
+                }
+            )
+        } catch (_: BiometricKeyInvalidatedException) {
+            appLockSession.controller.reject(attempt, AppLockError.BIOMETRIC_CHANGED)
+            _biometricAuthState.value = BiometricAuthState.Idle
+            onResult(false, applicationContext.getString(R.string.app_lock_biometric_changed))
         } catch (_: RuntimeException) {
             appLockSession.controller.reject(attempt, AppLockError.UNAVAILABLE)
             _biometricAuthState.value = BiometricAuthState.Idle
             onResult(false, applicationContext.getString(R.string.app_lock_unavailable))
+        }
+    }
+
+    private fun saveBiometricLockPreference(
+        uid: String,
+        isEnabled: Boolean,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                userPreferencesRepository.saveBiometricLock(uid, isEnabled)
+                try { UpcomingRemindersWidgetProvider.refreshAll(applicationContext) } catch (_: Exception) { }
+                _biometricAuthState.value = BiometricAuthState.Idle
+                val messageRes = if (isEnabled) R.string.app_lock_enabled else R.string.security_biometric_disabled
+                onResult(true, applicationContext.getString(messageRes))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _biometricAuthState.value = BiometricAuthState.Idle
+                onResult(false, applicationContext.getString(R.string.app_lock_failed))
+            }
         }
     }
 
@@ -251,13 +289,20 @@ class AuthViewModel @Inject constructor(
             _passwordResetState.value = PasswordResetState.Error(applicationContext.getString(R.string.login_email_error))
             return
         }
+        if (rateLimiter.tryConsume(RateLimitAction.PASSWORD_RESET) > 0L) {
+            _passwordResetState.value = PasswordResetState.Error(applicationContext.getString(R.string.login_error_rate_limit))
+            return
+        }
         _passwordResetState.value = PasswordResetState.Loading
         viewModelScope.launch {
             try {
                 firebaseAuthService.sendPasswordResetEmail(email.trim())
                 _passwordResetState.value = PasswordResetState.Sent(email.trim())
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _passwordResetState.value = PasswordResetState.Error(authError(e, reset = true)) }
+            catch (e: Exception) {
+                if (e is FirebaseTooManyRequestsException) rateLimiter.recordServerRateLimit(RateLimitAction.PASSWORD_RESET)
+                _passwordResetState.value = PasswordResetState.Error(authError(e, reset = true))
+            }
         }
     }
 
@@ -271,29 +316,7 @@ class AuthViewModel @Inject constructor(
         if (_biometricAuthState.value is BiometricAuthState.Error) _biometricAuthState.value = BiometricAuthState.Idle
     }
 
-    // General sign out for Firebase authenticated users
-    fun signOutFirebaseUser() {
-        firebaseAuthService.signOut()
-        viewModelScope.launch {
-            userPreferencesRepository.saveRememberMeEnabled(false) // Clears flag and email
-        }
-        _loginState.value = LoginState.Idle // Reset state
-    }
-
-    // Sign out for Google authenticated users
-    fun signOutGoogleUser(context: Context) { // Renamed for clarity, was signOutGoogleOnlyUser
-        viewModelScope.launch {
-            googleAuthService.signOut(context) {
-                // This onComplete runs after Google and Firebase sign-out attempts
-                viewModelScope.launch { // Ensure UI updates are on main thread if needed, though state update is fine
-                    userPreferencesRepository.saveRememberMeEnabled(false) // Clears flag and email
-                    _loginState.value = LoginState.Idle // Reset state
-                }
-            }
-        }
-    }
-
-    // --- New Facebook-Only Sign-In Methods ---
+    // --- Facebook Sign-In ---
     fun signInWithFacebook(activity: ComponentActivity) {
         if (!beginLogin(LoginMethod.FACEBOOK)) return
         viewModelScope.launch {
@@ -304,22 +327,14 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun passFacebookActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        // This forwards the result to the Facebook SDK's CallbackManager via the service
-        facebookSignInOnlyService.passActivityResult(requestCode, resultCode, data)
-    }
-
-    fun signOutFacebookUser() {
-        facebookSignInOnlyService.signOut()
-        viewModelScope.launch {
-            userPreferencesRepository.saveRememberMeEnabled(false) // Clears flag and email
-        }
-        _loginState.value = LoginState.Idle // Reset state
-    }
-
     private fun beginLogin(method: LoginMethod): Boolean {
         if (_loginState.value is LoginState.Loading || _passwordResetState.value is PasswordResetState.Loading || mfaPurpose != null) return false
+        if (rateLimiter.remainingWaitMillis(RateLimitAction.LOGIN) > 0L) {
+            _loginState.value = LoginState.Error(applicationContext.getString(R.string.login_error_rate_limit))
+            return false
+        }
         _activeLoginMethod.value = method
+        signInAttempt = appLockSession.controller.beginSignIn()
         _loginState.value = LoginState.Loading
         return true
     }
@@ -327,13 +342,22 @@ class AuthViewModel @Inject constructor(
     private fun acceptAuthenticatedUser(user: User) {
         val current = firebaseAuth.currentUser
         if (current == null || current.uid != user.id) { failLogin(IllegalStateException()); return }
-        appLockSession.controller.verifiedSignIn(current.uid)
+        rateLimiter.reset(RateLimitAction.LOGIN)
+        biometricAuthManager.resetBiometricKey()
+        signInAttempt?.let { appLockSession.controller.verifiedSignIn(current.uid, it) }
+        signInAttempt = null
         _activeLoginMethod.value = null
-        _loginState.value = LoginState.Success(user.copy(isEmailVerified = current.isEmailVerified))
-        sessionRecorder.record(current.uid, (current.email ?: user.email).takeIf { _rememberMeEnabled.value })
+        val verifiedUser = user.copy(isEmailVerified = current.isEmailVerified)
+        _loginState.value = LoginState.Success(verifiedUser)
+        sessionRecorder.record(
+            uid = current.uid,
+            rememberedEmail = (current.email ?: user.email).takeIf { _rememberMeEnabled.value },
+            profile = verifiedUser
+        )
     }
 
     private fun cancelLogin() {
+        cancelPendingSignIn()
         _activeLoginMethod.value = null
         _loginState.value = LoginState.Idle
     }
@@ -348,8 +372,19 @@ class AuthViewModel @Inject constructor(
             secondFactor.present(FirebaseMfaChallenge(error.resolver))
             return
         }
+        val lockedOut = rateLimiter.recordAuthFailure(
+            RateLimitAction.LOGIN, error, passwordAttempt = _activeLoginMethod.value == LoginMethod.EMAIL
+        )
         _activeLoginMethod.value = null
-        _loginState.value = LoginState.Error(authError(error))
+        _loginState.value = LoginState.Error(
+            if (lockedOut) applicationContext.getString(R.string.login_error_rate_limit) else authError(error)
+        )
+        cancelPendingSignIn()
+    }
+
+    private fun cancelPendingSignIn() {
+        signInAttempt?.let(appLockSession.controller::cancelSignIn)
+        signInAttempt = null
     }
 
     private fun authError(error: Exception, reset: Boolean = false): String = applicationContext.getString(when (error) {
@@ -361,11 +396,6 @@ class AuthViewModel @Inject constructor(
         else -> if (reset) R.string.login_reset_error else R.string.login_error_generic
     })
 
-    fun hasBiometricSession(): Boolean = canUnlockBiometricSession(
-        _rememberMeEnabled.value, _rememberedEmail.value, _biometricLoginEnabled.value,
-        getBiometricAvailability() == BiometricAvailability.AVAILABLE,
-        firebaseAuth.currentUser?.uid, firebaseAuth.currentUser?.email)
-
     // --- Login State ---
     sealed class LoginState {
         object Idle : LoginState()
@@ -373,48 +403,6 @@ class AuthViewModel @Inject constructor(
         object SecondFactor : LoginState()
         data class Success(val user: User) : LoginState()
         data class Error(val message: String) : LoginState()
-    }
-
-    // --- Biometric Authentication Logic ---
-    fun triggerBiometricAuth(activity: FragmentActivity) {
-        if (!hasBiometricSession()) {
-            _biometricAuthState.value = BiometricAuthState.Error(applicationContext.getString(R.string.login_error_biometric))
-            return
-        }
-        if (!beginLogin(LoginMethod.BIOMETRIC)) return
-        biometricAttemptCount = 0
-        _biometricAuthState.value = BiometricAuthState.Authenticating
-        try { launchBiometricPrompt(activity) }
-        catch (_: RuntimeException) {
-            cancelLogin()
-            _biometricAuthState.value = BiometricAuthState.Error(applicationContext.getString(R.string.login_biometric_unavailable))
-        }
-    }
-
-    private fun launchBiometricPrompt(activity: FragmentActivity) {
-        biometricAuthManager.authenticate(activity = activity,
-            onSuccess = {
-                val current = firebaseAuth.currentUser
-                if (current != null && hasBiometricSession()) {
-                    _biometricAuthState.value = BiometricAuthState.Success
-                    acceptAuthenticatedUser(User(id = current.uid, email = current.email.orEmpty(),
-                        name = current.displayName ?: current.email.orEmpty().substringBefore('@'),
-                        photoUrl = current.photoUrl?.toString(), isEmailVerified = current.isEmailVerified))
-                } else {
-                    cancelLogin()
-                    _biometricAuthState.value = BiometricAuthState.Error(applicationContext.getString(R.string.login_error_biometric))
-                }
-            },
-            onFailedAttempt = {
-                biometricAttemptCount++
-                _biometricAuthState.value = BiometricAuthState.FailedAttempt((maxBiometricAttempts - biometricAttemptCount).coerceAtLeast(0))
-            },
-            onError = { errorCode, message ->
-                cancelLogin()
-                val cancelled = errorCode == androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED ||
-                    errorCode == androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                _biometricAuthState.value = if (cancelled) BiometricAuthState.Idle else BiometricAuthState.Error(message.toString())
-            })
     }
 
     sealed class BiometricAuthState {
@@ -431,6 +419,10 @@ class AuthViewModel @Inject constructor(
 
     fun changePassword(currentPassword: String, newPassword: String) {
         if (_changePasswordState.value is ChangePasswordState.Loading || mfaPurpose != null) return
+        if (rateLimiter.remainingWaitMillis(RateLimitAction.PASSWORD_CHANGE) > 0L) {
+            _changePasswordState.value = ChangePasswordState.Error(applicationContext.getString(R.string.login_error_rate_limit))
+            return
+        }
         _changePasswordState.value = ChangePasswordState.Loading
         viewModelScope.launch {
 
@@ -438,16 +430,26 @@ class AuthViewModel @Inject constructor(
                 currentPassword = currentPassword,
                 newPassword = newPassword,
                 onSuccess = {
+                    rateLimiter.reset(RateLimitAction.PASSWORD_CHANGE)
                     _changePasswordState.value =
-                        ChangePasswordState.Success("Password changed successfully.")
+                        ChangePasswordState.Success(applicationContext.getString(R.string.mfa_password_changed))
                 },
                 onFailure = { e ->
                     if (e is MfaRequired) {
                         mfaPurpose = MfaPurpose.PASSWORD_CHANGE
                         _changePasswordState.value = ChangePasswordState.SecondFactor
                         secondFactor.present(e.challenge)
-                    } else _changePasswordState.value = ChangePasswordState.Error(
-                        applicationContext.getString(R.string.mfa_password_change_failed))
+                    } else {
+                        val locked = rateLimiter.recordAuthFailure(
+                            RateLimitAction.PASSWORD_CHANGE, e, passwordAttempt = true
+                        )
+                        val message = when {
+                            locked -> R.string.login_error_rate_limit
+                            e is FirebaseNetworkException || e is AuthNetworkTimeout -> R.string.login_error_network
+                            else -> R.string.mfa_password_change_failed
+                        }
+                        _changePasswordState.value = ChangePasswordState.Error(applicationContext.getString(message))
+                    }
                 }
             )
         }
@@ -465,5 +467,9 @@ class AuthViewModel @Inject constructor(
         data class Error(val message: String) : ChangePasswordState()
     }
 
-    override fun onCleared() { cancelBiometricSetup(); secondFactor.clear() }
+    override fun onCleared() {
+        cancelBiometricSetup()
+        secondFactor.clear()
+        cancelPendingSignIn()
+    }
 }

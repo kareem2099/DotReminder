@@ -131,4 +131,72 @@ class SignOutControllerTest {
         controller.signOut()
         assertEquals(SignOutStatus.COMPLETE, controller.state.value.status)
     }
+
+    @Test fun endAuthenticatedSessionDeletesRemoteRecordBeforeSignOutAndClearsLocalId() = runBlocking {
+        val calls = mutableListOf<String>()
+        var uid: String? = "user-1"
+        endAuthenticatedSession(
+            currentUid = { uid },
+            readCurrentSessionId = { "session-1" },
+            deleteRemoteSession = { targetUid, sessionId -> calls += "delete:$targetUid:$sessionId" },
+            signOutFirebase = { calls += "signOut"; uid = null },
+            clearLocalSessionId = { calls += "clearLocal" }
+        )
+        assertEquals(listOf("delete:user-1:session-1", "signOut", "clearLocal"), calls)
+    }
+
+    @Test fun remoteDeletionFailureOrTimeoutNeverBlocksLocalSignOut() = runBlocking {
+        val calls = mutableListOf<String>()
+        endAuthenticatedSession(
+            currentUid = { "user-1" },
+            readCurrentSessionId = { "session-1" },
+            deleteRemoteSession = { _, _ -> throw IllegalStateException("offline") },
+            signOutFirebase = { calls += "signOut" },
+            clearLocalSessionId = { calls += "clearLocal" }
+        )
+        assertEquals(listOf("signOut", "clearLocal"), calls)
+
+        val timeoutCalls = mutableListOf<String>()
+        endAuthenticatedSession(
+            currentUid = { "user-1" },
+            readCurrentSessionId = { "session-1" },
+            deleteRemoteSession = { _, _ -> CompletableDeferred<Unit>().await() },
+            signOutFirebase = { timeoutCalls += "signOut" },
+            clearLocalSessionId = { timeoutCalls += "clearLocal" },
+            remoteTimeoutMillis = 15
+        )
+        assertEquals(listOf("signOut", "clearLocal"), timeoutCalls)
+    }
+
+    @Test fun localSessionIdStillClearsWhenAlreadySignedOut() = runBlocking {
+        var deletedRemote = 0
+        var signedOut = 0
+        var clearedLocal = 0
+        var clearedAlerts = 0
+        endAuthenticatedSession(
+            currentUid = { null },
+            readCurrentSessionId = { "stale-session" },
+            deleteRemoteSession = { _, _ -> deletedRemote++ },
+            signOutFirebase = { signedOut++ },
+            clearLocalSessionId = { clearedLocal++ },
+            clearLocalAlerts = { clearedAlerts++ }
+        )
+        assertEquals(0, deletedRemote)
+        assertEquals(1, signedOut)
+        assertEquals(1, clearedLocal)
+        assertEquals(1, clearedAlerts)
+    }
+
+    @Test fun localAlertsStillClearAfterSignOutEvenIfSessionIdCleanupFails() = runBlocking {
+        val calls = mutableListOf<String>()
+        endAuthenticatedSession(
+            currentUid = { "user-1" },
+            readCurrentSessionId = { null },
+            deleteRemoteSession = { _, _ -> },
+            signOutFirebase = { calls += "signOut" },
+            clearLocalSessionId = { throw IllegalStateException("disk busy") },
+            clearLocalAlerts = { calls += "clearAlerts" }
+        )
+        assertEquals(listOf("signOut", "clearAlerts"), calls)
+    }
 }

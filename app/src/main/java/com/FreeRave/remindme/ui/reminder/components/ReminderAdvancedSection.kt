@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.FreeRave.remindme.R
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_CUSTOM_ID_LENGTH
 
 @Composable
 internal fun ReminderAdvancedSection(customId: String, enabled: Boolean, onCustomIdChange: (String) -> Unit, onSaveTemplate: () -> Unit) {
@@ -34,7 +35,8 @@ internal fun ReminderAdvancedSection(customId: String, enabled: Boolean, onCusto
         AnimatedVisibility(expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
-                    value = customId, onValueChange = onCustomIdChange,
+                    value = customId,
+                    onValueChange = { onCustomIdChange(it.take(MAX_REMINDER_CUSTOM_ID_LENGTH)) },
                     label = { Text(stringResource(R.string.reminder_custom_id)) },
                     supportingText = { Text(stringResource(R.string.reminder_custom_id_hint)) },
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),

@@ -70,7 +70,7 @@ class LoginUiReviewTest {
                 GlassTheme {
                     val snackbar = remember { SnackbarHostState() }
                     LoginScreenContent(state, snackbar, onEmail = {}, onPassword = {}, onRemember = {}, onSubmit = {},
-                        onForgot = {}, onGoogle = {}, onFacebook = {}, onBiometric = {}, onSignUp = {})
+                        onForgot = {}, onGoogle = {}, onFacebook = {}, onSignUp = {})
                 }
             }
         }

@@ -260,4 +260,22 @@ class MfaControllersTest {
     @Test fun setupDiagnosticsDoNotExposeTheSecret() {
         assertFalse(MfaSetup("PRIVATE", "PRIVATE-URI").toString().contains("PRIVATE"))
     }
+    @Test fun repeatedWrongPasswordsDuringMfaReauthTriggerRateLimit() {
+        val gateway = Gateway()
+        val limiter = com.FreeRave.remindme.security.AuthRateLimiter(
+            com.FreeRave.remindme.security.InMemoryRateLimitStore()
+        ) { 1_000L }
+        val controller = MfaSettingsController(gateway, scope, limiter) { 1_000L }.also { it.refresh() }
+        controller.request(MfaAction.Add)
+        repeat(4) {
+            controller.reauthenticate(passwordAttempt = true) { throw MfaFailure(MfaError.CREDENTIALS) }
+            assertEquals(MfaError.CREDENTIALS, controller.state.value.error)
+        }
+        controller.reauthenticate(passwordAttempt = true) { throw MfaFailure(MfaError.CREDENTIALS) }
+        assertEquals(MfaError.RATE_LIMIT, controller.state.value.error)
+        var blockedCalls = 0
+        controller.reauthenticate(passwordAttempt = true) { blockedCalls++ }
+        assertEquals(0, blockedCalls)
+        assertEquals(MfaError.RATE_LIMIT, controller.state.value.error)
+    }
 }

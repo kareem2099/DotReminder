@@ -6,39 +6,47 @@ import org.junit.Test
 
 class SecurityFormRulesTest {
     @Test fun `current password is required`() {
-        val result = validatePasswordChange("", "new-pass", "new-pass")
+        val result = validatePasswordChange("", "New-Pass1!", "New-Pass1!")
         assertTrue(result.currentMissing)
         assertFalse(result.valid)
     }
 
     @Test fun `a seven character password fails the existing minimum`() {
-        val result = validatePasswordChange("current-pass", "1234567", "1234567")
+        val result = validatePasswordChange("Current1!", "New-P1!", "New-P1!")
         assertTrue(result.newTooShort)
         assertFalse(result.valid)
     }
 
-    @Test fun `eight characters can pass when confirmation matches`() {
-        assertTrue(validatePasswordChange("current-pass", "new-pass", "new-pass").valid)
+    @Test fun `passwords missing any required character type are rejected`() {
+        listOf("newpass1", "Newpass1", "newpass1!", "NEWPASS1!", "Newpass!!", "Newpass1 ").forEach { weak ->
+            val result = validatePasswordChange("Current1!", weak, weak)
+            assertTrue("Expected $weak to fail policy", result.newTooShort)
+            assertFalse(result.valid)
+        }
+    }
+
+    @Test fun `eight characters meeting all requirements pass when confirmation matches`() {
+        assertTrue(validatePasswordChange("Current1!", "New-Pas1", "New-Pas1").valid)
     }
 
     @Test fun `confirmation must match exactly including spaces`() {
-        val result = validatePasswordChange("current-pass", "new-pass ", "new-pass")
+        val result = validatePasswordChange("Current1!", "New-Pas1 ", "New-Pas1")
         assertTrue(result.confirmationMismatch)
         assertFalse(result.valid)
     }
 
     @Test fun `reusing the current password does not submit a change`() {
-        val result = validatePasswordChange("current-pass", "current-pass", "current-pass")
+        val result = validatePasswordChange("Current1!", "Current1!", "Current1!")
         assertTrue(result.unchanged)
         assertFalse(result.valid)
     }
 
     @Test fun `whitespace alone is not an acceptable new password`() {
-        assertFalse(validatePasswordChange("current-pass", "        ", "        ").valid)
+        assertFalse(validatePasswordChange("Current1!", "        ", "        ").valid)
     }
 
     @Test fun `passwords with intentional surrounding spaces are preserved`() {
-        val result = validatePasswordChange("old-pass", " old-pass ", " old-pass ")
+        val result = validatePasswordChange("Old-Pas1", " Old-Pas1 ", " Old-Pas1 ")
         assertFalse(result.unchanged)
         assertTrue(result.valid)
     }

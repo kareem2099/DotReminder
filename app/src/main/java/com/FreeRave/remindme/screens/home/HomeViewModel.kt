@@ -1,14 +1,18 @@
 package com.FreeRave.remindme.screens.home
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.FreeRave.remindme.model.Reminder
 import com.FreeRave.remindme.service.ReminderService
 import com.FreeRave.remindme.service.GeofenceService
+import com.FreeRave.remindme.service.LocationAccess
 import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
 import com.FreeRave.remindme.model.QuickFilter
+import com.FreeRave.remindme.reminders.ReminderAlarmStore
+import com.FreeRave.remindme.reminders.locationTrigger
 import com.FreeRave.remindme.utils.NotificationUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,16 +62,26 @@ class HomeViewModel @Inject constructor(
     private val _userName = MutableStateFlow<String?>(null)
     val userName: StateFlow<String?> = _userName.asStateFlow()
 
-    private var geofencesRegistered = false
+    private val _snoozedUntilById = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val snoozedUntilById: StateFlow<Map<String, Long>> = _snoozedUntilById.asStateFlow()
+
+    private val alarmStore = ReminderAlarmStore(application.applicationContext)
+    private val alarmStoreListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        refreshSnoozes()
+    }
+
+    private var locationAccess = LocationAccess.current(application)
 
     init {
+        alarmStore.registerChangeListener(alarmStoreListener)
         viewModelScope.launch {
             authService.currentUserIdFlow().distinctUntilChanged().collectLatest { userId ->
                 remindersJob?.cancel()
                 _unfilteredReminders.value = emptyList()
                 _reminders.value = emptyList()
+                _snoozedUntilById.value = emptyMap()
                 _hasError.value = false
-                geofencesRegistered = false
+                _showGpsEnableDialog.value = false
                 if (userId.isNotBlank()) {
                     _isRefreshing.value = true
                     try {
@@ -77,8 +91,10 @@ class HomeViewModel @Inject constructor(
                         // Ignore reload error if offline
                     }
                     _userName.value = authService.getUserDisplayName()
+                    refreshSnoozes(userId)
                     loadRemindersForUser(userId)
                 } else {
+                    geofenceService.reconcile(userId, emptyList(), authoritative = true)
                     _userName.value = null
                     _unfilteredReminders.value = emptyList()
                     _reminders.value = emptyList()
@@ -95,7 +111,8 @@ class HomeViewModel @Inject constructor(
             _hasError.value = false
             Log.d("HomeViewModel", "Starting to collect reminders for userId: $userId")
             try {
-                reminderService.getReminders(userId).collectLatest { newReminders ->
+                reminderService.observeReminders(userId).collectLatest { snapshot ->
+                    val newReminders = snapshot.reminders
                     if (authService.getCurrentUserId() != userId) return@collectLatest
                     Log.d("HomeViewModel", "Firestore emitted new reminders. Count: ${newReminders.size}.")
                     _unfilteredReminders.value = newReminders
@@ -108,9 +125,11 @@ class HomeViewModel @Inject constructor(
                     } catch (error: CancellationException) { throw error }
                     catch (_: Exception) { /* The list remains usable when local notification storage is unavailable. */ }
 
-                    if (!geofencesRegistered) {
-                        registerGeofences(newReminders)
-                        geofencesRegistered = true
+                    if (!snapshot.hasPendingWrites) {
+                        geofenceService.reconcile(userId, newReminders, snapshot.authoritative)
+                        if (newReminders.any { it.locationTrigger() != null } &&
+                            LocationAccess.current(application) == LocationAccess.LOCATION_OFF
+                        ) _showGpsEnableDialog.value = true
                     }
                 }
             } catch (e: CancellationException) { throw e }
@@ -129,6 +148,38 @@ class HomeViewModel @Inject constructor(
         if (userId.isNotBlank()) {
             loadRemindersForUser(userId)
         }
+    }
+
+    fun onResume() {
+        refreshSnoozes()
+        val access = LocationAccess.current(application)
+        if (access != locationAccess) {
+            locationAccess = access
+            viewModelScope.launch {
+                geofenceService.invalidateRegistrations()
+                if (access == LocationAccess.READY) refreshReminders()
+            }
+        }
+    }
+
+    fun cancelSnooze(reminderId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            NotificationUtils.cancelSnooze(application.applicationContext, reminderId)
+            refreshSnoozes()
+        }
+    }
+
+    private fun refreshSnoozes(userId: String = authService.getCurrentUserId()) {
+        _snoozedUntilById.value = if (userId.isBlank()) {
+            emptyMap()
+        } else {
+            alarmStore.activeSnoozesForUser(userId, System.currentTimeMillis())
+        }
+    }
+
+    override fun onCleared() {
+        alarmStore.unregisterChangeListener(alarmStoreListener)
+        super.onCleared()
     }
 
     fun searchReminders(query: String) {
@@ -175,30 +226,6 @@ class HomeViewModel @Inject constructor(
                 Log.e("HomeViewModel", "Error deleting reminder $reminderId from service or cancelling notification", e)
                 // If service deletion failed, Firestore listener should eventually correct the state.
                 // Consider reverting: _reminders.value = currentList 
-            }
-        }
-    }
-
-    private fun registerGeofences(reminders: List<Reminder>) {
-        val locationReminders = reminders.filter { reminder ->
-            reminder.isLocationBased && reminder.latitude != null && reminder.longitude != null
-        }
-        if (locationReminders.isNotEmpty()) {
-            val gpsStatus = geofenceService.checkGpsStatus()
-            when (gpsStatus) {
-                GeofenceService.GpsStatus.ENABLED -> {
-                    Log.d("HomeViewModel", "Re-registering ${locationReminders.size} location-based geofences on app restart")
-                    viewModelScope.launch {
-                        geofenceService.registerGeofences(locationReminders)
-                    }
-                }
-                GeofenceService.GpsStatus.DISABLED -> {
-                    Log.w("HomeViewModel", "GPS disabled, showing enable dialog")
-                    _showGpsEnableDialog.value = true
-                }
-                GeofenceService.GpsStatus.NO_PERMISSION -> {
-                    Log.w("HomeViewModel", "Location permission not granted, cannot register geofences")
-                }
             }
         }
     }

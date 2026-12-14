@@ -64,11 +64,15 @@ internal fun AccountSecurityScreenContent(
                         }
                     }
                     item(key = "sign-in") {
+                        val showPasswordChange = state.mfa.account == null ||
+                            MfaProvider.PASSWORD in state.mfa.account.providers
                         SettingsSection(stringResource(R.string.security_sign_in)) {
-                            SettingItem(stringResource(R.string.security_password),
-                                stringResource(if (state.passwordBusy) R.string.security_updating_password else R.string.security_password_hint),
-                                onPassword, icon = Icons.Outlined.LockReset, enabled = !state.passwordBusy, busy = state.passwordBusy)
-                            SettingsDivider()
+                            if (showPasswordChange) {
+                                SettingItem(stringResource(R.string.security_password),
+                                    stringResource(if (state.passwordBusy) R.string.security_updating_password else R.string.security_password_hint),
+                                    onPassword, icon = Icons.Outlined.LockReset, enabled = !state.passwordBusy, busy = state.passwordBusy)
+                                SettingsDivider()
+                            }
                             SettingItem(stringResource(R.string.email_verification_title),
                                 stringResource(R.string.email_verification_entry_hint), onVerifyEmail, icon = Icons.Outlined.MarkEmailRead)
                             SettingsDivider()

@@ -106,7 +106,8 @@ class AppLockControllerTest {
     @Test fun aFreshCompleteServerSignInIsAValidFallback() {
         val lock = AppLockController()
         lock.policy(null, false)
-        lock.verifiedSignIn("user")
+        val signIn = lock.beginSignIn()
+        lock.verifiedSignIn("user", signIn)
         lock.policy("user", true)
         assertTrue(lock.state.value.canReveal)
         lock.stop(); lock.start()
@@ -115,9 +116,36 @@ class AppLockControllerTest {
     @Test fun completedSocialSignInWhileReturningDoesNotExposeBackgroundContent() {
         val lock = AppLockController()
         lock.policy("user", true); lock.stop()
-        lock.verifiedSignIn("user")
+        val signIn = lock.beginSignIn()
+        lock.verifiedSignIn("user", signIn)
         assertFalse(lock.state.value.canReveal)
         lock.start(); assertTrue(lock.state.value.canReveal)
+    }
+    @Test fun firebasePolicyArrivingBeforeTheMfaCallbackCannotOpenABiometricPrompt() {
+        val lock = AppLockController()
+        lock.policy(null, false)
+        val signIn = lock.beginSignIn()
+        assertTrue(lock.state.value.canReveal) // The public login form can show the authenticator.
+        lock.checkingPolicy("user")
+        lock.policy("user", true)
+        assertEquals(AppLockPhase.CHECKING, lock.state.value.phase)
+        assertNull(lock.begin("user"))
+        lock.verifiedSignIn("user", signIn)
+        assertTrue(lock.state.value.canReveal)
+        lock.stop(); lock.start()
+        assertEquals(AppLockPhase.LOCKED, lock.state.value.phase)
+    }
+    @Test fun aCancelledSignInCannotGrantAccessLater() {
+        val lock = AppLockController()
+        lock.policy(null, false)
+        val cancelled = lock.beginSignIn()
+        lock.cancelSignIn(cancelled)
+        val active = lock.beginSignIn()
+        lock.policy("user", true)
+        lock.verifiedSignIn("user", cancelled)
+        assertFalse(lock.state.value.canReveal)
+        lock.cancelSignIn(active)
+        assertEquals(AppLockPhase.LOCKED, lock.state.value.phase)
     }
     @Test fun noAttemptIsStartedForAnAnonymousOrDifferentSession() {
         val lock = AppLockController()
@@ -134,5 +162,20 @@ class AppLockControllerTest {
     @Test fun legacyEnabledPreferencesKeepASavedSessionProtected() {
         assertTrue(BiometricLockPreference(true).protects("user"))
         assertFalse(BiometricLockPreference(false).protects("user"))
+    }
+    @Test fun perUidProtectedSetIsolatesMultipleAccountsIndependently() {
+        val preference = BiometricLockPreference(protectedUids = setOf("user-a", "user-b"))
+        assertTrue(preference.protects("user-a"))
+        assertTrue(preference.protects("user-b"))
+        assertFalse(preference.protects("user-c"))
+        assertFalse(preference.protects(null))
+    }
+    @Test fun biometricKeyInvalidationKeepsAccountLockedWithBiometricChangedError() {
+        val lock = AppLockController()
+        lock.policy("user", true)
+        lock.reject(lock.begin("user")!!, AppLockError.BIOMETRIC_CHANGED)
+        assertFalse(lock.state.value.canReveal)
+        assertEquals(AppLockPhase.LOCKED, lock.state.value.phase)
+        assertEquals(AppLockError.BIOMETRIC_CHANGED, lock.state.value.error)
     }
 }

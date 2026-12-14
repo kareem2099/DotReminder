@@ -1,0 +1,14 @@
+<resources>
+    <string name="saved_places_title">Сохранённые места</string>
+    <string name="saved_places_hint">Сохраняйте дом, работу и другие часто используемые места</string>
+    <string name="saved_places_pro">Сохранённые места доступны в DotReminder Pro.</string>
+    <string name="saved_places_error">Не удалось открыть сохранённые места. Попробуйте ещё раз.</string>
+    <string name="saved_places_empty">Сохраните место, чтобы выбирать его в напоминаниях.</string>
+    <string name="saved_places_add">Добавить место</string>
+    <string name="saved_places_use">Выбрать это место</string>
+    <string name="saved_places_name">Название места</string>
+    <string name="saved_places_duplicate">Место с таким названием уже есть.</string>
+    <string name="saved_places_remove">Удалить место</string>
+    <string name="saved_places_remove_message">Удалить «%1$s» из сохранённых мест?</string>
+    <string name="saved_places_edit">Изменить место</string>
+</resources>

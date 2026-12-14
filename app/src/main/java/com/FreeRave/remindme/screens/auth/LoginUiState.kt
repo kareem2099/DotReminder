@@ -1,11 +1,10 @@
 package com.FreeRave.remindme.screens.auth
 
-internal enum class LoginMethod { EMAIL, GOOGLE, FACEBOOK, BIOMETRIC }
+internal enum class LoginMethod { EMAIL, GOOGLE, FACEBOOK }
 internal data class LoginUiState(
     val email: String = "", val password: String = "", val rememberEmail: Boolean = false,
     val emailError: Boolean = false, val passwordError: Boolean = false,
-    val busy: Boolean = false, val method: LoginMethod? = null, val error: String? = null,
-    val showBiometrics: Boolean = false, val biometricReady: Boolean = false
+    val busy: Boolean = false, val method: LoginMethod? = null, val error: String? = null
 )
 
 internal sealed interface PasswordResetState {

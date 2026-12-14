@@ -17,7 +17,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.FreeRave.remindme.R
 import com.FreeRave.remindme.screens.templates.TemplatesViewModel
 import com.FreeRave.remindme.ui.components.GlassFormDialog
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_CATEGORY_LENGTH
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_DESCRIPTION_LENGTH
+import com.FreeRave.remindme.ui.reminder.MAX_REMINDER_TITLE_LENGTH
+import com.FreeRave.remindme.ui.reminder.MAX_TEMPLATE_NAME_LENGTH
 import com.FreeRave.remindme.ui.reminder.ReminderDraft
+import com.FreeRave.remindme.ui.reminder.needsTimeAlert
 
 /** Services are created only for the actual save flow; the form can be reviewed independently. */
 @Composable
@@ -29,10 +34,14 @@ internal fun SaveReminderTemplateDialog(draft: ReminderDraft, onDismiss: () -> U
         if (!saving) {
             saving = true
             val template = viewModel.createTemplateFromReminder(
-                reminderTitle = draft.title, reminderDescription = draft.description,
-                reminderCategory = draft.category, isRecurring = draft.isRecurring,
-                recurrenceIntervalMillis = draft.recurrenceIntervalMillis,
-                isLocationBased = draft.isLocationBased, templateName = name)
+                reminderTitle = draft.title.trim().take(MAX_REMINDER_TITLE_LENGTH),
+                reminderDescription = draft.description.take(MAX_REMINDER_DESCRIPTION_LENGTH),
+                reminderCategory = draft.category.trim().take(MAX_REMINDER_CATEGORY_LENGTH),
+                isRecurring = draft.needsTimeAlert && draft.isRecurring,
+                recurrenceIntervalMillis = draft.recurrenceIntervalMillis.takeIf { draft.needsTimeAlert },
+                isLocationBased = draft.isLocationBased,
+                templateName = name.trim().take(MAX_TEMPLATE_NAME_LENGTH)
+            )
             viewModel.addTemplate(template) { success ->
                 saving = false; failed = !success
                 if (success) onSaved()
@@ -44,11 +53,11 @@ internal fun SaveReminderTemplateDialog(draft: ReminderDraft, onDismiss: () -> U
 @Composable
 internal fun SaveTemplateNameDialog(busy: Boolean, failed: Boolean, onDismiss: () -> Unit, onEdit: () -> Unit, onSave: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    val save = { if (!busy && name.isNotBlank()) onSave(name.trim()) }
+    val save = { if (!busy && name.isNotBlank()) onSave(name.trim().take(MAX_TEMPLATE_NAME_LENGTH)) }
     GlassFormDialog(stringResource(R.string.reminder_save_template), stringResource(R.string.reminder_confirm), save, onDismiss,
         subtitle = stringResource(R.string.reminder_template_hint), confirmEnabled = name.isNotBlank(), busy = busy,
         error = if (failed) stringResource(R.string.reminder_template_error) else null) {
-        OutlinedTextField(name, { name = it; onEdit() }, label = { Text(stringResource(R.string.reminder_template_name)) },
+        OutlinedTextField(name, { name = it.take(MAX_TEMPLATE_NAME_LENGTH); onEdit() }, label = { Text(stringResource(R.string.reminder_template_name)) },
             singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { save() }))

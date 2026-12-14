@@ -1,10 +1,12 @@
 package com.FreeRave.remindme.screens.home
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -26,7 +28,8 @@ internal data class HomeUiState(
     val selectedCategory: String? = null,
     val selectedQuickFilter: QuickFilter = QuickFilter.ALL,
     val isRefreshing: Boolean = false,
-    val hasError: Boolean = false
+    val hasError: Boolean = false,
+    val snoozedUntilById: Map<String, Long> = emptyMap()
 ) {
     val hasFilters: Boolean
         get() = searchQuery.isNotBlank() || selectedCategory != null || selectedQuickFilter != QuickFilter.ALL
@@ -45,9 +48,17 @@ fun HomeScreen(navController: NavController) {
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val hasError by viewModel.hasError.collectAsStateWithLifecycle()
     val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val snoozedUntilById by viewModel.snoozedUntilById.collectAsStateWithLifecycle()
     val categories by categoryViewModel.allCategories.collectAsStateWithLifecycle()
     val showGpsDialog by viewModel.showGpsEnableDialog.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val currentTime by produceState(System.currentTimeMillis(), lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -67,7 +78,8 @@ fun HomeScreen(navController: NavController) {
                 searchQuery = searchQuery,
                 selectedCategory = selectedCategory,
                 selectedQuickFilter = selectedQuickFilter,
-                isRefreshing = isRefreshing, hasError = hasError
+                isRefreshing = isRefreshing, hasError = hasError,
+                snoozedUntilById = snoozedUntilById
             ),
             currentTime = currentTime,
             onNavigate = { navController.navigate(it) },
@@ -76,6 +88,7 @@ fun HomeScreen(navController: NavController) {
             onQuickFilterChange = viewModel::selectQuickFilter,
             onRefresh = viewModel::refreshReminders,
             onDelete = viewModel::deleteReminder,
+            onCancelSnooze = viewModel::cancelSnooze,
             onResetFilters = {
                 viewModel.selectCategory(null)
                 viewModel.selectQuickFilter(QuickFilter.ALL)

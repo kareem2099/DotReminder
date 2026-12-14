@@ -17,6 +17,7 @@ class GeminiService @Inject constructor(auth: FirebaseAuth) {
     suspend fun parseReminderToJSON(userInput: String): String? = try {
         backend.request(request("extract", userInput))
     } catch (error: CancellationException) { throw error }
+    catch (error: AiRateLimitException) { throw error }
     catch (_: Exception) { null }
 
     private fun request(operation: String, text: String): AiBackendRequest {

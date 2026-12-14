@@ -24,7 +24,13 @@ fun VerifyEmailScreen(navController: NavController, viewModel: EmailVerification
         onDispose { lifecycle.removeObserver(observer) }
     }
     GlassTheme {
-        VerifyEmailScreenContent(state, onBack = { navController.popBackStack() },
+        VerifyEmailScreenContent(
+            state,
+            onBack = {
+                if (!navController.popBackStack()) {
+                    navController.navigate(Screen.SignOut.route) { launchSingleTop = true }
+                }
+            },
             onCheck = { viewModel.refresh(showPending = true) }, onSend = viewModel::sendLink,
             onRetry = { viewModel.refresh() }, onRetrySync = viewModel::retrySync,
             onContinue = {

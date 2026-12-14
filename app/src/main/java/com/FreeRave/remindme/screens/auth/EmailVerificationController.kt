@@ -1,5 +1,7 @@
 package com.FreeRave.remindme.screens.auth
 
+import com.FreeRave.remindme.security.AuthRateLimiter
+import com.FreeRave.remindme.security.RateLimitAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +16,7 @@ internal class EmailVerificationException(val reason: EmailVerificationError) : 
 /** One request at a time; an email link is sent only after an explicit action. */
 internal class EmailVerificationController(
     private val gateway: EmailVerificationGateway,
+    private val rateLimiter: AuthRateLimiter? = null,
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
     private val _state = MutableStateFlow(EmailVerificationUiState())
@@ -40,8 +43,16 @@ internal class EmailVerificationController(
     }
 
     suspend fun sendLink() {
+        tick()
         if (!_state.value.canSend) return
         val expected = _state.value.account ?: return
+        val throttleWait = rateLimiter?.remainingWaitMillis(RateLimitAction.EMAIL_VERIFICATION) ?: 0L
+        if (throttleWait > 0L) {
+            resendDeadline = maxOf(resendDeadline ?: 0L, clockMillis() + throttleWait)
+            tick()
+            _state.value = _state.value.copy(error = EmailVerificationError.RATE_LIMIT)
+            return
+        }
         if (!begin(EmailVerificationOperation.SEND)) return
         try {
             val current = gateway.readAccount(reload = false)
@@ -49,11 +60,19 @@ internal class EmailVerificationController(
             current ?: return
             if (current.verified) { adopt(current); sync(current); return }
             gateway.sendLink(current)
-            resendDeadline = clockMillis() + 60_000
+            rateLimiter?.recordAttempt(RateLimitAction.EMAIL_VERIFICATION)
+            val persistedWait = rateLimiter?.remainingWaitMillis(RateLimitAction.EMAIL_VERIFICATION) ?: 60_000L
+            resendDeadline = clockMillis() + maxOf(60_000L, persistedWait)
             tick()
             _state.value = _state.value.copy(notice = EmailVerificationNotice.SENT, hasSentLink = true)
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { fail(e, EmailVerificationError.SEND) }
+        catch (e: Exception) {
+            if ((e as? EmailVerificationException)?.reason == EmailVerificationError.RATE_LIMIT) {
+                val wait = rateLimiter?.recordServerRateLimit(RateLimitAction.EMAIL_VERIFICATION) ?: 0L
+                if (wait > 0L) { resendDeadline = maxOf(resendDeadline ?: 0L, clockMillis() + wait); tick() }
+            }
+            fail(e, EmailVerificationError.SEND)
+        }
         finally { finish() }
     }
 
@@ -71,7 +90,10 @@ internal class EmailVerificationController(
     }
 
     fun tick() {
-        val seconds = resendDeadline?.let { verificationResendSeconds(it, clockMillis()) } ?: 0
+        val localSeconds = resendDeadline?.let { verificationResendSeconds(it, clockMillis()) } ?: 0
+        val persistedWait = rateLimiter?.remainingWaitMillis(RateLimitAction.EMAIL_VERIFICATION) ?: 0L
+        val persistedSeconds = if (persistedWait > 0L) verificationResendSeconds(persistedWait, 0L) else 0
+        val seconds = maxOf(localSeconds, persistedSeconds)
         if (_state.value.resendSeconds != seconds) _state.value = _state.value.copy(resendSeconds = seconds)
     }
 

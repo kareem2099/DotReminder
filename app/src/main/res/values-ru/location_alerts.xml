@@ -1,0 +1,17 @@
+<resources>
+    <string name="location_alert_channel">Напоминания о месте</string>
+    <string name="location_alert_enter">Вы вошли в зону напоминания.</string>
+    <string name="location_alert_exit">Вы вышли из зоны напоминания.</string>
+    <string name="location_alert_dwell">Вы оставались в зоне напоминания.</string>
+    <string name="location_alert_access_title">Доступ для напоминаний о месте</string>
+    <string name="location_alert_precise">Разрешите точное местоположение, чтобы DotReminder мог определить вход в выбранную зону и выход из неё.</string>
+    <string name="location_alert_background">DotReminder использует ваше местоположение в фоновом режиме, даже когда приложение закрыто, чтобы уведомлять вас о входе в выбранную зону напоминания, выходе из неё или пребывании в ней.</string>
+    <string name="location_alert_enable">Включите геолокацию на устройстве, чтобы активировать это напоминание.</string>
+    <string name="location_alert_settings_option">В настройках приложения откройте разрешения, затем местоположение и выберите «%1$s».</string>
+    <string name="location_alert_saved_without_registration">Напоминание сохранено. Не удалось активировать уведомление о месте на этом устройстве.</string>
+    <string name="location_alert_only">Только место</string>
+    <string name="location_alert_with_time">Место и время</string>
+    <string name="location_alert_arrived">Я на месте</string>
+    <string name="location_alert_done">Готово</string>
+    <string name="location_alert_completed">Напоминание о месте выполнено</string>
+</resources>

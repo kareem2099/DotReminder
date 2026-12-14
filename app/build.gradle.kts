@@ -24,14 +24,14 @@ fun getApiKey(propertyKey: String): String {
 
 android {
     namespace = "com.FreeRave.remindme"
-    compileSdk = 36
+    compileSdk { version = release(37) }
 
     defaultConfig {
         applicationId = "com.FreeRave.remindme"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.0.7"
+        versionCode = 9
+        versionName = "0.0.8"
         testInstrumentationRunner = providers.gradleProperty("uiReviewRunner").getOrElse("androidx.test.runner.AndroidJUnitRunner")
 
 
@@ -123,9 +123,9 @@ dependencies {
     implementation(libs.play.services.maps)
     implementation(libs.maps.ktx)
     implementation(libs.user.messaging.platform)
-    implementation(libs.country.picker.compose)
 
     implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.firebase.auth.ktx)
     implementation(libs.firebase.firestore.ktx)
     implementation(libs.firebase.analytics.ktx)
@@ -159,7 +159,6 @@ dependencies {
     implementation(libs.foundation.layout)
 
     implementation(libs.facebook.android.sdk)
-    implementation(libs.libphonenumber)
     implementation(libs.zxing.core)
     implementation(libs.natty)
     // Natty uses SLF4J 1.7. Supply its no-op binding without logging reminder text.

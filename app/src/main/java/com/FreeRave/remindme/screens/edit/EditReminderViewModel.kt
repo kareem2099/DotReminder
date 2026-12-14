@@ -4,10 +4,14 @@ import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.FreeRave.remindme.data.UserPreferencesRepository
+import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
 import com.FreeRave.remindme.service.ReminderService
 import com.FreeRave.remindme.ui.reminder.ReminderDraft
 import com.FreeRave.remindme.ui.reminder.ReminderFormEvent
 import com.FreeRave.remindme.ui.reminder.applyTo
+import com.FreeRave.remindme.ui.reminder.initialReminderTime
+import com.FreeRave.remindme.ui.reminder.needsTimeAlert
+import com.FreeRave.remindme.ui.reminder.shouldResetLocationCompleted
 import com.FreeRave.remindme.ui.reminder.toDraft
 import com.FreeRave.remindme.ui.reminder.update
 import com.FreeRave.remindme.ui.reminder.validate
@@ -16,6 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +29,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class EditReminderViewModel @Inject constructor(
     private val application: Application,
     private val reminderService: ReminderService,
+    private val authService: FirebaseAuthServiceInterface,
     private val userPreferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EditReminderUiState())
@@ -36,18 +43,31 @@ class EditReminderViewModel @Inject constructor(
     private val _effects = Channel<EditReminderEffect>(Channel.BUFFERED)
     internal val effects = _effects.receiveAsFlow()
     private var loadJob: Job? = null
+    @Volatile private var defaultHour: Int = UserPreferencesRepository.NO_DEFAULT_TIME_SET
+    @Volatile private var defaultMinute: Int = UserPreferencesRepository.NO_DEFAULT_TIME_SET
+
+    init {
+        viewModelScope.launch {
+            userPreferencesRepository.defaultReminderHour.collect { defaultHour = it }
+        }
+        viewModelScope.launch {
+            userPreferencesRepository.defaultReminderMinute.collect { defaultMinute = it }
+        }
+    }
 
     fun loadReminder(id: String) {
         if (_uiState.value.original?.id == id) return
         loadJob?.cancel()
         _uiState.value = EditReminderUiState()
-        if (id.isBlank()) {
+        val currentUserId = authService.getCurrentUserId()
+        if (id.isBlank() || currentUserId.isBlank()) {
             _uiState.value = EditReminderUiState(isLoading = false)
             return
         }
         loadJob = viewModelScope.launch {
             try {
                 val reminder = reminderService.getReminder(id)
+                    ?.takeIf { it.userId == currentUserId }
                 ensureActive()
                 _uiState.value = EditReminderUiState(
                     original = reminder, draft = reminder?.toDraft() ?: ReminderDraft(),
@@ -63,8 +83,18 @@ class EditReminderViewModel @Inject constructor(
 
     internal fun updateDraft(event: ReminderFormEvent) {
         _uiState.update { state ->
-            if (state.isLoading || state.isSaving || state.original == null) state
-            else state.copy(draft = state.draft.update(event))
+            if (state.isLoading || state.isSaving || state.original == null) {
+                state
+            } else {
+                val updatedDraft = state.draft.update(event).let { next ->
+                    if (next.needsTimeAlert && next.reminderTimeMillis == null) {
+                        next.copy(reminderTimeMillis = initialReminderTime(System.currentTimeMillis(), defaultHour, defaultMinute))
+                    } else {
+                        next
+                    }
+                }
+                state.copy(draft = updatedDraft)
+            }
         }
     }
 
@@ -72,6 +102,11 @@ class EditReminderViewModel @Inject constructor(
         val state = _uiState.value
         val original = state.original ?: return
         if (state.isSaving || state.isLoading || !state.hasChanges) return
+        val currentUserId = authService.getCurrentUserId()
+        if (currentUserId.isBlank() || original.userId != currentUserId) {
+            _effects.trySend(EditReminderEffect.SAVE_FAILED)
+            return
+        }
         val now = System.currentTimeMillis()
         _uiState.update { it.copy(validationRequest = it.validationRequest + 1) }
         if (state.draft.validate(now, original.reminderTime).isNotEmpty()) {
@@ -79,24 +114,29 @@ class EditReminderViewModel @Inject constructor(
             return
         }
         val updated = state.draft.applyTo(original, now)
+        val resetLocationCompleted = original.shouldResetLocationCompleted(updated)
+        val timeChanged = original.reminderTime != updated.reminderTime
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             try {
-                val success = reminderService.updateReminder(updated)
-                ensureActive()
-                if (!success) {
-                    _effects.send(EditReminderEffect.SAVE_FAILED)
-                    return@launch
+                val result = reminderService.updateReminder(updated, resetLocationCompleted = resetLocationCompleted)
+                withContext(NonCancellable) {
+                    if (timeChanged) {
+                        NotificationUtils.cancelNotification(application.applicationContext, original.id)
+                    }
+                    val snoozeMinutes = userPreferencesRepository.defaultSnoozeMinutes.first()
+                    val sound = userPreferencesRepository.selectedNotificationSound.first()
+                        ?: UserPreferencesRepository.DEFAULT_SOUND_RESOURCE_NAME
+                    NotificationUtils.scheduleNotification(
+                        context = application.applicationContext,
+                        reminder = result.reminder,
+                        snoozeMinutes = snoozeMinutes,
+                        soundResourceName = sound,
+                        allowDueNow = timeChanged
+                    )
                 }
-                if (original.reminderTime != updated.reminderTime) {
-                    NotificationUtils.cancelNotification(application.applicationContext, original.id)
-                }
-                val snoozeMinutes = userPreferencesRepository.defaultSnoozeMinutes.first()
-                val sound = userPreferencesRepository.selectedNotificationSound.first()
-                    ?: UserPreferencesRepository.DEFAULT_SOUND_RESOURCE_NAME
-                NotificationUtils.scheduleNotification(application.applicationContext, updated, snoozeMinutes, sound)
-                _uiState.update { it.copy(original = updated, draft = updated.toDraft()) }
-                _effects.send(EditReminderEffect.SAVED)
+                _uiState.update { it.copy(original = result.reminder, draft = result.reminder.toDraft()) }
+                _effects.send(if (result.locationAlertReady) EditReminderEffect.SAVED else EditReminderEffect.SAVED_WITHOUT_LOCATION_ALERT)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

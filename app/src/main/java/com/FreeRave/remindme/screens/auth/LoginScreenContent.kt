@@ -22,7 +22,7 @@ internal fun LoginScreenContent(
     state: LoginUiState, snackbar: SnackbarHostState,
     onEmail: (String) -> Unit, onPassword: (String) -> Unit, onRemember: (Boolean) -> Unit,
     onSubmit: () -> Unit, onForgot: () -> Unit, onGoogle: () -> Unit,
-    onFacebook: () -> Unit, onBiometric: () -> Unit, onSignUp: () -> Unit
+    onFacebook: () -> Unit, onSignUp: () -> Unit
 ) {
     GlassBackground {
         Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets.safeDrawing,
@@ -38,7 +38,7 @@ internal fun LoginScreenContent(
                         Text(stringResource(R.string.login_or), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
-                    LoginActions(state, onGoogle, onFacebook, onBiometric)
+                    LoginActions(state, onGoogle, onFacebook)
                     SignUpNavigationLink(onSignUp, enabled = !state.busy)
                     com.FreeRave.remindme.ui.components.PrivacyPolicyLink()
                 }

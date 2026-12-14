@@ -12,7 +12,7 @@
     <string name="email_verification_checking">Checking your email…</string>
     <string name="email_verification_sent">Confirmation link sent. Check your inbox and spam folder.</string>
     <string name="email_verification_pending">Your email isn’t confirmed yet. Open the link in your inbox, then check again.</string>
-    <string name="email_verification_tip">The link confirms your email address. Your phone verification is separate.</string>
+    <string name="email_verification_tip">Confirming your email lets you enable two-step verification and recover your account.</string>
     <string name="email_verification_done_title">Email confirmed</string>
     <string name="email_verification_done_intro">Your email address is verified. You’re ready to continue.</string>
     <string name="email_verification_continue">Continue to reminders</string>

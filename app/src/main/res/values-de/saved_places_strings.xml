@@ -1,0 +1,14 @@
+<resources>
+    <string name="saved_places_title">Gespeicherte Orte</string>
+    <string name="saved_places_hint">Speichere Zuhause, Arbeit und andere häufige Orte</string>
+    <string name="saved_places_pro">Gespeicherte Orte sind in DotReminder Pro enthalten.</string>
+    <string name="saved_places_error">Gespeicherte Orte sind gerade nicht verfügbar. Versuche es erneut.</string>
+    <string name="saved_places_empty">Speichere einen Ort, um ihn in Erinnerungen wiederzuverwenden.</string>
+    <string name="saved_places_add">Ort hinzufügen</string>
+    <string name="saved_places_use">Diesen Ort verwenden</string>
+    <string name="saved_places_name">Ortsname</string>
+    <string name="saved_places_duplicate">Ein Ort mit diesem Namen ist bereits gespeichert.</string>
+    <string name="saved_places_remove">Ort entfernen</string>
+    <string name="saved_places_remove_message">„%1$s“ aus deinen gespeicherten Orten entfernen?</string>
+    <string name="saved_places_edit">Ort bearbeiten</string>
+</resources>

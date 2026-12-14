@@ -27,6 +27,7 @@ internal class FirebaseReauthentication @Inject constructor(
                 MfaProvider.PASSWORD -> EmailAuthProvider.getCredential(user.email ?: throw MfaFailure(MfaError.UNSUPPORTED), password)
                 MfaProvider.GOOGLE -> google.credential(activity)
                 MfaProvider.FACEBOOK -> suspendCancellableCoroutine<AuthCredential> { continuation ->
+                    continuation.invokeOnCancellation { facebook.clearPendingCallback() }
                     facebook.requestCredential(activity, onCredential = { if (continuation.isActive) continuation.resume(it) },
                         onFailure = { if (continuation.isActive) continuation.resumeWithException(it) })
                 }

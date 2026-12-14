@@ -21,8 +21,10 @@ internal fun AddReminderContent(
     isSaving: Boolean,
     isParsing: Boolean,
     snackbar: SnackbarHostState,
-    onEvent: (ReminderFormEvent) -> Unit
-) = ReminderFormContent(draft, categories, errors, validationRequest, isSaving, isParsing, snackbar, onEvent)
+    onEvent: (ReminderFormEvent) -> Unit,
+    onSavedPlaces: (() -> Unit)? = null
+) = ReminderFormContent(draft, categories, errors, validationRequest, isSaving, isParsing, snackbar, onEvent,
+    onSavedPlaces = onSavedPlaces)
 
 @Preview(name = "Add · Light", widthDp = 393, heightDp = 852)
 @Composable

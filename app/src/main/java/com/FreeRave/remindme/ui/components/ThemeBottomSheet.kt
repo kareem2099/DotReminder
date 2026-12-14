@@ -23,7 +23,7 @@ import com.FreeRave.remindme.screens.settings.components.*
 internal fun ThemeBottomSheet(
     showSheet: Boolean, availableThemes: List<ThemeOption>, selectedTheme: ThemeSetting,
     progress: ThemeUnlockProgress, onThemeSelected: (ThemeSetting) -> Unit,
-    onReward: (ThemeSetting) -> Unit, onDismiss: () -> Unit
+    onReward: (ThemeSetting) -> Unit, onDismiss: () -> Unit, ownsPro: Boolean = false
 ) {
     if (!showSheet) return
     val context = LocalContext.current
@@ -35,7 +35,7 @@ internal fun ThemeBottomSheet(
     SettingsChoiceSheet(stringResource(R.string.settings_choose_theme), stringResource(R.string.settings_theme_hint), dismiss) {
         availableThemes.forEach { option ->
             val theme = option.setting
-            val unlocked = progress.unlocked(theme)
+            val unlocked = ownsPro || progress.unlocked(theme)
             SettingsChoiceRow(
                 title = stringResource(theme.titleResource), selected = selectedTheme == theme,
                 subtitle = if (unlocked) "" else stringResource(R.string.settings_theme_locked, progress.watched(theme), REQUIRED_THEME_ADS),

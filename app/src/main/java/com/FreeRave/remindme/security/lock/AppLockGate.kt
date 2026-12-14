@@ -98,12 +98,13 @@ internal fun AppLockScreenContent(state: AppLockState, onUnlock: () -> Unit, onS
                             AppLockError.UNAVAILABLE -> R.string.app_lock_unavailable
                             AppLockError.LOCKOUT -> R.string.app_lock_lockout
                             AppLockError.FAILED -> R.string.app_lock_failed
+                            AppLockError.BIOMETRIC_CHANGED -> R.string.app_lock_biometric_changed
                             AppLockError.PREFERENCES -> R.string.app_lock_preferences
                             AppLockError.SIGN_OUT -> R.string.app_lock_sign_out_error
                         }), color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                         if (state.phase == AppLockPhase.CHECKING && state.error != null) Button(onRetry, Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.app_lock_retry))
-                        } else if (state.phase == AppLockPhase.LOCKED) Button(onUnlock, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        } else if (state.phase == AppLockPhase.LOCKED && state.error != AppLockError.BIOMETRIC_CHANGED) Button(onUnlock, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Text(stringResource(R.string.app_lock_unlock))
                         }
                         OutlinedButton(onSignIn, Modifier.fillMaxWidth(), enabled = !waiting || state.error != null) {

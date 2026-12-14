@@ -1,5 +1,7 @@
 package com.FreeRave.remindme.security.mfa
 
+import com.FreeRave.remindme.security.AuthRateLimiter
+import com.FreeRave.remindme.security.RateLimitAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,6 +31,7 @@ internal data class MfaSettingsState(
 internal class MfaSettingsController(
     private val gateway: MfaAccountGateway,
     private val scope: CoroutineScope,
+    private val rateLimiter: AuthRateLimiter? = null,
     private val now: () -> Long = System::currentTimeMillis
 ) {
     private val mutableState = MutableStateFlow(MfaSettingsState())
@@ -38,6 +41,7 @@ internal class MfaSettingsController(
     private var challenge: MfaChallenge? = null
     private var expectedUid: String? = null
     private var generation = 0L
+    private var activePasswordReauth = false
 
     fun refresh() {
         if (state.value.busy || state.value.step != MfaSettingsStep.NONE) return
@@ -73,13 +77,22 @@ internal class MfaSettingsController(
     }
 
     /** The provider credential stays inside the reauthentication service, never in UI state. */
-    fun reauthenticate(verifyIdentity: suspend () -> Unit) {
+    fun reauthenticate(passwordAttempt: Boolean = false, verifyIdentity: suspend () -> Unit) {
         if (state.value.busy || state.value.step != MfaSettingsStep.REAUTHENTICATE) return
+        if (passwordAttempt && (rateLimiter?.remainingWaitMillis(RateLimitAction.PASSWORD_CHANGE) ?: 0L) > 0L) {
+            setError(MfaError.RATE_LIMIT)
+            return
+        }
+        activePasswordReauth = passwordAttempt
         launchOperation {
             try {
                 verifyIdentity()
+                if (passwordAttempt) rateLimiter?.reset(RateLimitAction.PASSWORD_CHANGE)
+                activePasswordReauth = false
                 continueAction()
             } catch (required: MfaRequired) {
+                if (passwordAttempt) rateLimiter?.reset(RateLimitAction.PASSWORD_CHANGE)
+                activePasswordReauth = false
                 challenge = required.challenge
                 val factors = required.challenge.factors
                 mutableState.value = state.value.copy(step = MfaSettingsStep.CHALLENGE,
@@ -101,8 +114,12 @@ internal class MfaSettingsController(
         val id = state.value.challenge?.selectedId ?: return
         if (state.value.busy || state.value.step != MfaSettingsStep.CHALLENGE) return
         if (!validMfaCode(code)) { setError(MfaError.INVALID_CODE); return }
+        if ((rateLimiter?.remainingWaitMillis(RateLimitAction.MFA_VERIFY) ?: 0L) > 0L) {
+            setError(MfaError.RATE_LIMIT); return
+        }
         launchOperation {
             val user = pending.verify(id, code)
+            rateLimiter?.reset(RateLimitAction.MFA_VERIFY)
             if (user.id != expectedUid) throw MfaFailure(MfaError.ACCOUNT_CHANGED)
             challenge = null
             continueAction()
@@ -142,6 +159,9 @@ internal class MfaSettingsController(
         val pending = enrollment ?: return
         if (state.value.busy || state.value.step != MfaSettingsStep.ENROLL) return
         if (!validMfaCode(code)) { setError(MfaError.INVALID_CODE); return }
+        if ((rateLimiter?.remainingWaitMillis(RateLimitAction.MFA_VERIFY) ?: 0L) > 0L) {
+            setError(MfaError.RATE_LIMIT); return
+        }
         if (pending.expiresAtMillis <= now()) {
             clearHandles()
             mutableState.value = state.value.copy(step = MfaSettingsStep.NONE, action = null, setup = null, error = MfaError.EXPIRED)
@@ -149,6 +169,7 @@ internal class MfaSettingsController(
         }
         launchOperation {
             pending.enroll(code, name.trim().take(40).ifBlank { "Authenticator" })
+            rateLimiter?.reset(RateLimitAction.MFA_VERIFY)
             currentCoroutineContext().ensureActive()
             val uid = expectedUid
             // A committed enrollment must never leave a reusable setup key on screen, even if reload fails.
@@ -183,7 +204,7 @@ internal class MfaSettingsController(
     }
 
     fun consumeNotice() { mutableState.value = state.value.copy(notice = null) }
-    private fun clearHandles() { enrollment = null; challenge = null; expectedUid = null }
+    private fun clearHandles() { enrollment = null; challenge = null; expectedUid = null; activePasswordReauth = false }
     private fun setError(reason: MfaError) {
         if (state.value.step == MfaSettingsStep.CHALLENGE) mutableState.value = state.value.copy(
             challenge = state.value.challenge?.copy(error = reason))
@@ -200,14 +221,38 @@ internal class MfaSettingsController(
             catch (_: MfaCancelled) { /* The user can choose their provider again. */ }
             catch (e: Exception) {
                 if (token != generation) return@launch
-                val error = (e as? MfaFailure)?.reason ?: MfaError.GENERIC
+                val rawError = (e as? MfaFailure)?.reason ?: MfaError.GENERIC
+                val passwordReauth = state.value.step == MfaSettingsStep.REAUTHENTICATE && activePasswordReauth
+                val error = when (rawError) {
+                    MfaError.CREDENTIALS -> {
+                        if (passwordReauth) {
+                            val locked = (rateLimiter?.recordFailure(RateLimitAction.PASSWORD_CHANGE) ?: 0L) > 0L
+                            if (locked) MfaError.RATE_LIMIT else MfaError.CREDENTIALS
+                        } else MfaError.CREDENTIALS
+                    }
+                    MfaError.INVALID_CODE -> {
+                        val locked = (rateLimiter?.recordFailure(RateLimitAction.MFA_VERIFY) ?: 0L) > 0L
+                        if (locked) MfaError.RATE_LIMIT else MfaError.INVALID_CODE
+                    }
+                    MfaError.RATE_LIMIT -> {
+                        val action = if (passwordReauth) RateLimitAction.PASSWORD_CHANGE else RateLimitAction.MFA_VERIFY
+                        rateLimiter?.recordServerRateLimit(action)
+                        MfaError.RATE_LIMIT
+                    }
+                    else -> rawError
+                }
                 if (error in listOf(MfaError.ACCOUNT_CHANGED, MfaError.SIGN_IN_REQUIRED, MfaError.EXPIRED)) {
                     clearHandles()
                     mutableState.value = state.value.copy(step = MfaSettingsStep.NONE, action = null, setup = null, challenge = null,
                         account = if (error == MfaError.SIGN_IN_REQUIRED || error == MfaError.ACCOUNT_CHANGED) null else state.value.account)
                 }
                 setError(error)
-            } finally { if (token == generation) mutableState.value = state.value.copy(busy = false, loading = false) }
+            } finally {
+                if (token == generation) {
+                    activePasswordReauth = false
+                    mutableState.value = state.value.copy(busy = false, loading = false)
+                }
+            }
         }
     }
 }

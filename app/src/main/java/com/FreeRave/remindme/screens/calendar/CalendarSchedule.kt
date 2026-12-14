@@ -1,6 +1,7 @@
 package com.FreeRave.remindme.screens.calendar
 
 import com.FreeRave.remindme.model.Reminder
+import com.FreeRave.remindme.model.hasScheduledTime
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -45,7 +46,7 @@ internal fun calendarEntries(reminders: List<Reminder>, date: LocalDate, zone: Z
 }
 
 internal fun firstOccurrenceInRange(reminder: Reminder, start: Long, endExclusive: Long): Long? {
-    if (start >= endExclusive || reminder.reminderTime >= endExclusive) return null
+    if (!reminder.hasScheduledTime || start >= endExclusive || reminder.reminderTime >= endExclusive) return null
     val interval = reminder.recurrenceIntervalMillis?.takeIf { reminder.isRecurring && it > 0 }
     val occurrence = if (reminder.reminderTime >= start) {
         reminder.reminderTime

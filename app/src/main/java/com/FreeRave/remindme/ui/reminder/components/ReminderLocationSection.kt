@@ -67,6 +67,14 @@ internal fun ReminderLocationSection(
                     }
                 }
                 if (ReminderFormError.TRIGGER in errors) ReminderFieldError(stringResource(R.string.reminder_error_trigger))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReminderOptionChip(stringResource(R.string.location_alert_only), !draft.timeAlertEnabled, enabled) {
+                        onEvent(ReminderFormEvent.TimeAlert(false))
+                    }
+                    ReminderOptionChip(stringResource(R.string.location_alert_with_time), draft.timeAlertEnabled, enabled) {
+                        onEvent(ReminderFormEvent.TimeAlert(true))
+                    }
+                }
                 TextButton(onClick = { advanced = !advanced }, enabled = enabled) {
                     Text(stringResource(R.string.reminder_location_options))
                     Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, modifier = Modifier.size(18.dp))
@@ -83,12 +91,14 @@ internal fun ReminderLocationSection(
 @Composable
 private fun LocationOptions(draft: ReminderDraft, enabled: Boolean, onEvent: (ReminderFormEvent) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.reminder_wait), style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.reminder_immediate to null, R.string.reminder_30_seconds to 30_000L,
-                R.string.reminder_1_minute to 60_000L, R.string.reminder_5_minutes to 300_000L).forEach { (label, value) ->
-                ReminderOptionChip(stringResource(label), draft.geofenceDwellTimeMillis == value, enabled) {
-                    onEvent(ReminderFormEvent.DwellTime(value))
+        if (draft.geofenceTransitionType != 2) {
+            Text(stringResource(R.string.reminder_wait), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(R.string.reminder_immediate to null, R.string.reminder_30_seconds to 30_000L,
+                    R.string.reminder_1_minute to 60_000L, R.string.reminder_5_minutes to 300_000L).forEach { (label, value) ->
+                    ReminderOptionChip(stringResource(label), draft.geofenceDwellTimeMillis == value, enabled) {
+                        onEvent(ReminderFormEvent.DwellTime(value))
+                    }
                 }
             }
         }

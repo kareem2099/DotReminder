@@ -37,7 +37,7 @@ private fun LoginPreview(dark: Boolean, state: LoginUiState = LoginUiState(), re
     RemindMeAppTheme(if (dark) ThemeSetting.DARK else ThemeSetting.LIGHT, useDarkTheme = dark) {
         GlassTheme {
             LoginScreenContent(state, snackbar, onEmail = {}, onPassword = {}, onRemember = {}, onSubmit = {},
-                onForgot = {}, onGoogle = {}, onFacebook = {}, onBiometric = {}, onSignUp = {})
+                onForgot = {}, onGoogle = {}, onFacebook = {}, onSignUp = {})
             if (reset) PasswordResetDialog("", PasswordResetState.Idle, onSend = {}, onDismiss = {}, onEdit = {})
         }
     }

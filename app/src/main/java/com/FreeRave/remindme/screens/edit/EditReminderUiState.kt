@@ -14,4 +14,4 @@ internal data class EditReminderUiState(
     val hasChanges: Boolean get() = original?.let { draft != it.toDraft() } ?: false
 }
 
-internal enum class EditReminderEffect { SAVED, SAVE_FAILED, VALIDATION_FAILED }
+internal enum class EditReminderEffect { SAVED, SAVED_WITHOUT_LOCATION_ALERT, SAVE_FAILED, VALIDATION_FAILED }

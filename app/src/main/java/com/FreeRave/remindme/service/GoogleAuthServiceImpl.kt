@@ -6,8 +6,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.exceptions.GetCredentialException
 import com.FreeRave.remindme.model.AuthProvider
 import com.FreeRave.remindme.model.User
-import com.google.firebase.auth.FirebaseAuth
 import com.FreeRave.remindme.security.awaitAuth
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +38,8 @@ class GoogleAuthServiceImpl @Inject constructor(
                 )
                 onSuccess(user)
             } ?: onFailure(Exception("Firebase user not found after Google Sign-In."))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: GetCredentialException) {
             onFailure(e)
         } catch (e: Exception) {
@@ -44,14 +47,13 @@ class GoogleAuthServiceImpl @Inject constructor(
         }
     }
 
-    override suspend fun signOut(context: Context, onComplete: () -> Unit) {
-        // Local authentication must end even if the credential provider is unavailable.
-        firebaseAuth.signOut()
+    override suspend fun clearCredentialState(context: Context) {
         try {
-            val credentialManager = CredentialManager.create(context)
-            credentialManager.clearCredentialState(ClearCredentialStateRequest())
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { /* Firebase is already signed out. */ }
-        onComplete()
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Credential-provider cleanup is best effort after Firebase sign-out.
+        }
     }
 }

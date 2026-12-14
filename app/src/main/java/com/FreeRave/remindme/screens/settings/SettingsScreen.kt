@@ -17,7 +17,7 @@ import com.FreeRave.remindme.ui.theme.GlassTheme
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(navController: NavController, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(navController: NavController, ownsPro: Boolean = false, viewModel: SettingsViewModel = hiltViewModel()) {
     val state = viewModel.collectSettingsState()
     var panel by rememberSaveable { mutableStateOf<SettingsPanel?>(null) }
     val dismiss = { panel = null }
@@ -36,12 +36,16 @@ fun SettingsScreen(navController: NavController, viewModel: SettingsViewModel = 
             onSecurity = { navController.navigate(Screen.AccountSecurity.route) },
             onSignOut = { navController.navigate(Screen.SignOut.route) },
             onSupport = { navController.navigate(Screen.Support.route) },
-            onAppOpenAdsChanged = viewModel::setAppOpenAdsEnabled
+            onAppOpenAdsChanged = viewModel::setAppOpenAdsEnabled,
+            onPro = { navController.navigate(Screen.Pro.route) },
+            onBadges = { navController.navigate(Screen.Badges.route) },
+            onSavedPlaces = { navController.navigate(Screen.SavedPlaces.route) },
+            ownsPro = ownsPro
         )
         ThemeBottomSheet(
             showSheet = panel == SettingsPanel.THEME,
             availableThemes = viewModel.availableThemes, selectedTheme = state.theme, progress = state.themeProgress,
-            onThemeSelected = viewModel::selectTheme,
+            onThemeSelected = viewModel::selectTheme, ownsPro = ownsPro,
             onReward = { theme ->
                 when (theme) {
                     ThemeSetting.OCEAN_BLUE -> viewModel.incrementOceanBlueAdsWatched()

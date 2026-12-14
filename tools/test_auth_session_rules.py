@@ -83,6 +83,85 @@ class SessionRulesTest(unittest.TestCase):
     def test_no_access_to_unrelated_user_subcollections(self):
         self.assertEqual(403, self.call("PATCH", token=self.token, path=f"/users/{self.uid}/private/example")[0])
 
+    def test_owner_cannot_transfer_collection_ownership_on_update(self):
+        other_uid, _ = user()
+        sample_fields = {
+            "reminders": {"userId": {"stringValue": self.uid}, "title": {"stringValue": "Mine"}},
+            "categories": {"userId": {"stringValue": self.uid}, "name": {"stringValue": "Work"}},
+            "reminder_templates": {"userId": {"stringValue": self.uid}, "name": {"stringValue": "Daily"}, "title": {"stringValue": "Mine"}},
+        }
+        for collection, fields in sample_fields.items():
+            doc_path = f"/{collection}/owned-{self.uid}"
+            self.assertEqual(200, request(self.root + doc_path, "PATCH", {"fields": fields}, self.token)[0])
+            updated = dict(fields)
+            updated["description"] = {"stringValue": "Updated"}
+            self.assertEqual(200, request(self.root + doc_path, "PATCH", {"fields": updated}, self.token)[0])
+            transfer = dict(fields)
+            transfer["userId"] = {"stringValue": other_uid}
+            self.assertEqual(403, request(self.root + doc_path, "PATCH", {"fields": transfer}, self.token)[0])
+            self.assertEqual(200, request(self.root + doc_path, "DELETE", None, self.token)[0])
+
+    def test_payload_stuffing_and_unknown_fields_are_rejected(self):
+        # Oversized session deviceName
+        oversized_session = {"fields": {"deviceName": {"stringValue": "x" * 500}}}
+        self.assertEqual(403, request(self.root + self.path, "PATCH", oversized_session, self.token)[0])
+
+        # Unknown arbitrary blob field on reminder
+        stuffed_reminder = {
+            "fields": {
+                "userId": {"stringValue": self.uid},
+                "title": {"stringValue": "Legit"},
+                "evilBlob": {"stringValue": "A" * 50000},
+            }
+        }
+        self.assertEqual(403, request(self.root + f"/reminders/stuffed-{self.uid}", "PATCH", stuffed_reminder, self.token)[0])
+
+        # Oversized reminder description
+        huge_desc = {
+            "fields": {
+                "userId": {"stringValue": self.uid},
+                "title": {"stringValue": "Legit"},
+                "description": {"stringValue": "D" * 5000},
+            }
+        }
+        self.assertEqual(403, request(self.root + f"/reminders/huge-{self.uid}", "PATCH", huge_desc, self.token)[0])
+
+    def test_spoofed_user_or_session_ids_and_unverified_email_data_access_are_rejected(self):
+        # Spoofed id in /users/{uid}
+        spoofed_user = {"fields": {"id": {"stringValue": "someone-else"}, "name": {"stringValue": "A"}}}
+        self.assertEqual(403, request(self.root + f"/users/{self.uid}", "PATCH", spoofed_user, self.token)[0])
+
+        # Spoofed sessionId in /users/{uid}/sessions/{sessionId}
+        spoofed_session = {"fields": {"sessionId": {"stringValue": "wrong-id"}, "deviceName": {"stringValue": "Phone"}}}
+        self.assertEqual(403, request(self.root + self.path, "PATCH", spoofed_session, self.token)[0])
+
+        # Unverified email/password user can write own profile/session, but cannot access reminders
+        status, email_acc = request(
+            f"http://{AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key",
+            "POST",
+            {"email": f"unverified-{self.uid}@example.com", "password": "Strong-Password1!", "returnSecureToken": True},
+        )
+        self.assertEqual(200, status)
+        unverified_uid, unverified_token = email_acc["localId"], email_acc["idToken"]
+        self.assertEqual(
+            200,
+            request(
+                self.root + f"/users/{unverified_uid}",
+                "PATCH",
+                {"fields": {"id": {"stringValue": unverified_uid}, "isEmailVerified": {"booleanValue": False}}},
+                unverified_token,
+            )[0],
+        )
+        self.assertEqual(
+            403,
+            request(
+                self.root + f"/reminders/blocked-{unverified_uid}",
+                "PATCH",
+                {"fields": {"userId": {"stringValue": unverified_uid}, "title": {"stringValue": "Blocked"}}},
+                unverified_token,
+            )[0],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

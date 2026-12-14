@@ -1,0 +1,17 @@
+<resources>
+    <string name="location_alert_channel">Standorterinnerungen</string>
+    <string name="location_alert_enter">Du hast den Erinnerungsbereich betreten.</string>
+    <string name="location_alert_exit">Du hast den Erinnerungsbereich verlassen.</string>
+    <string name="location_alert_dwell">Du bist im Erinnerungsbereich geblieben.</string>
+    <string name="location_alert_access_title">Zugriff für Standorterinnerungen</string>
+    <string name="location_alert_precise">Erlaube den genauen Standort, damit DotReminder erkennt, wann du den ausgewählten Bereich betrittst oder verlässt.</string>
+    <string name="location_alert_background">DotReminder verwendet deinen Standort im Hintergrund, auch wenn die App geschlossen ist, um dich beim Betreten, Verlassen oder Verweilen in einem ausgewählten Erinnerungsbereich zu benachrichtigen.</string>
+    <string name="location_alert_enable">Aktiviere den Standort auf deinem Gerät, um diese Standorterinnerung zu aktivieren.</string>
+    <string name="location_alert_settings_option">Öffne in den App-Einstellungen Berechtigungen und dann Standort. Wähle „%1$s“.</string>
+    <string name="location_alert_saved_without_registration">Erinnerung gespeichert. Der Standortalarm konnte auf diesem Gerät nicht aktiviert werden.</string>
+    <string name="location_alert_only">Nur Standort</string>
+    <string name="location_alert_with_time">Standort und Uhrzeit</string>
+    <string name="location_alert_arrived">Ich bin angekommen</string>
+    <string name="location_alert_done">Erledigt</string>
+    <string name="location_alert_completed">Standorterinnerung abgeschlossen</string>
+</resources>

@@ -11,6 +11,7 @@
     <string name="app_lock_unavailable">Strong biometrics aren’t available right now. Retry or sign in again.</string>
     <string name="app_lock_lockout">Biometrics are temporarily locked. Wait and retry, or sign in again.</string>
     <string name="app_lock_failed">Couldn’t unlock your account. Try again.</string>
+    <string name="app_lock_biometric_changed">Device biometrics changed. Sign in again to verify your account and re-enable unlock.</string>
     <string name="app_lock_preferences">Couldn’t load account protection. Retry or sign in again.</string>
     <string name="app_lock_sign_out_error">Couldn’t end the saved session. Your account remains locked.</string>
     <string name="app_lock_retry">Retry</string>

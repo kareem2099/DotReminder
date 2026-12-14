@@ -36,7 +36,7 @@ fun AccountSecurityScreen(
     val activity = LocalActivity.current as? FragmentActivity
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val notify: (String) -> Unit = { message -> scope.launch { snackbar.showSnackbar(message) }; Unit }
+    val notify: (String) -> Unit = { message -> scope.launch { snackbar.showSnackbar(message) } }
 
     val mfaViewModel: MfaSettingsViewModel = hiltViewModel()
     val mfa by mfaViewModel.state.collectAsStateWithLifecycle()
@@ -94,13 +94,12 @@ fun AccountSecurityScreen(
             onPassword = { if (!passwordBusy) { authViewModel.resetChangePasswordState(); showPassword = true } },
             onBiometric = { enabled ->
                 if (!biometricBusy) {
-                    if (enabled) {
-                        if (activity != null) authViewModel.attemptToEnableBiometricLogin(activity) { _, message -> message?.let(notify) }
-                        else notify(resources.getString(R.string.security_biometric_no_activity))
-                    } else {
-                        authViewModel.updateBiometricPreferenceDirectly(false) { success ->
-                            notify(resources.getString(if (success) R.string.security_biometric_disabled else R.string.app_lock_failed))
+                    if (activity != null) {
+                        authViewModel.attemptToChangeBiometricLock(activity, enabled) { _, message ->
+                            message?.let(notify)
                         }
+                    } else {
+                        notify(resources.getString(R.string.security_biometric_no_activity))
                     }
                 }
             },
@@ -109,7 +108,14 @@ fun AccountSecurityScreen(
             onMfaAdd = { mfaViewModel.controller.request(MfaAction.Add) },
             onMfaRemove = { mfaViewModel.controller.request(MfaAction.Remove(it)) },
             onMfaRefresh = mfaViewModel.controller::refresh,
-            onMfaSignIn = { navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true }; launchSingleTop = true } },
+            onMfaSignIn = {
+                mfaViewModel.signOutForReauthentication {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(navController.graph.id) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            },
             onPrivacy = { PrivacyLinks.open(context, language) },
             onContactSupport = { PrivacyLinks.contactSupport(context, language) },
             onDeleteAccount = { showDeletion = true }

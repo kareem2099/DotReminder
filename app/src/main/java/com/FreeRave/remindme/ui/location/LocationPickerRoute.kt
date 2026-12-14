@@ -63,19 +63,22 @@ internal fun LocationPickerRoute(onDismiss: () -> Unit, onSelected: (Double?, Do
         else LocationMap(draft) { lat, lng -> if (working == null) { draft = draft.copy(latitude = lat.toString(), longitude = lng.toString()); error = null } }
     })
     LocationEditorDialog(draft, onChange = { if (working == null) { draft = it; error = null } },
-        onSelected = { lat, lng, distance -> onSelected(lat, lng, distance); onDismiss() }, onDismiss, onCurrent = current,
+        onSelected = onSelected, onDismiss, onCurrent = current,
         onSearch = {
             if (working == null && draft.address.isNotBlank()) {
                 working = LocationWork.ADDRESS; error = null
+                val query = draft.address
                 scope.launch {
+                    // A legacy Geocoder may block in a system service after its caller times out.
+                    val lookup = scope.async { findAddress(context, query) }
                     try {
-                        val found = withTimeout(15_000) { findAddress(context, draft.address) }
+                        val found = withTimeout(15_000) { lookup.await() }
                         if (found == null) error = context.getString(R.string.polish_address_unavailable)
                         else draft = draft.copy(latitude = found.latitude.toString(), longitude = found.longitude.toString())
                     } catch (_: TimeoutCancellationException) { error = context.getString(R.string.polish_address_unavailable) }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { error = context.getString(R.string.polish_address_unavailable) }
-                    finally { working = null }
+                    finally { lookup.cancel(); working = null }
                 }
             }
         }, working, error, mapContent)

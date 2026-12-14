@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeout
 
-internal interface SignOutGateway {
+interface SignOutGateway {
     suspend fun endSession()
     fun hasSession(): Boolean
     suspend fun clearProviderSessions()

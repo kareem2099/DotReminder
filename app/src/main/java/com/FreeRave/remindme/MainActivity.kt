@@ -16,10 +16,10 @@ import android.util.Log
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.FreeRave.remindme.data.ThemeSetting
-import com.FreeRave.remindme.service.FacebookSignInOnlyService
 import dagger.hilt.android.AndroidEntryPoint
 import com.FreeRave.remindme.navigation.AppNavGraph
 import com.FreeRave.remindme.navigation.Screen
@@ -47,11 +47,9 @@ import androidx.appcompat.app.AppCompatActivity
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
-    @Inject
-    lateinit var facebookSignInOnlyService: FacebookSignInOnlyService
-
     private lateinit var consentInformation: ConsentInformation
-    private var isConsentFlowComplete: Boolean = false
+    private var isConsentFlowStarted: Boolean = false
+    private val pendingIntentRoute = mutableStateOf<String?>(null)
 
     // 🔥 In-App Update Manager
     private lateinit var appUpdateManager: AppUpdateManager
@@ -75,18 +73,23 @@ class MainActivity : AppCompatActivity() {
         checkForAppUpdate()
         registerUpdateListener()
 
-        // Initialize Consent SDK
-        consentInformation = UserMessagingPlatform.getConsentInformation(this)
+        // Compose immediately so AppLockGate and authentication UI are never blocked by UMP network calls.
+        setupComposeContent(extractIntentDestination(intent))
 
-        if (!isConsentFlowComplete) {
+        // Initialize Consent SDK asynchronously
+        consentInformation = UserMessagingPlatform.getConsentInformation(this)
+        if (!isConsentFlowStarted) {
+            isConsentFlowStarted = true
             lifecycleScope.launch {
                 requestConsentInfoUpdateAndShowForm()
-                isConsentFlowComplete = true
-                setupComposeContent()
             }
-        } else {
-            setupComposeContent()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractIntentDestination(intent)?.let { pendingIntentRoute.value = it }
     }
 
     // 🔥 Check for updates
@@ -185,22 +188,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupComposeContent() {
-        val navigateTo = intent?.getStringExtra("navigate_to")
-        val reminderId = intent?.getStringExtra("reminder_id")
-        val requestedDestination = intent?.getStringExtra("destination")
-
-        val intentDestination = when {
+    private fun extractIntentDestination(targetIntent: Intent?): String? {
+        if (targetIntent == null) return null
+        val uri = targetIntent.data
+        resolveNotificationDeepLink(uri?.scheme, uri?.authority, uri?.lastPathSegment)?.let { return it }
+        val navigateTo = targetIntent.getStringExtra("navigate_to")
+        val reminderId = targetIntent.getStringExtra("reminder_id")
+        val requestedDestination = targetIntent.getStringExtra("destination")
+        return when {
             navigateTo == "add_reminder" -> Screen.Add.route
-            navigateTo == "edit_reminder" && reminderId != null -> Screen.Edit.createRoute(reminderId)
+            navigateTo == "edit_reminder" && !reminderId.isNullOrBlank() -> Screen.Edit.createRoute(reminderId)
             requestedDestination == "home" -> Screen.Home.route
             else -> null
         }
+    }
 
+    private fun setupComposeContent(intentDestination: String?) {
         setContent {
 
             val mainViewModel: MainViewModel = viewModel()
             val currentTheme by mainViewModel.currentTheme.collectAsState()
+            val authState by mainViewModel.authState.collectAsState()
+            val pendingRoute by pendingIntentRoute
 
             val useDarkTheme = when (currentTheme) {
                 ThemeSetting.LIGHT -> false
@@ -218,20 +227,26 @@ class MainActivity : AppCompatActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
-//                        .padding(WindowInsets.systemBars.asPaddingValues())
                 ) {
                     AppNavGraph(
+                        store = (application as RemindMeApp).playStore,
+                        authState = authState,
                         startDestination = intentDestination ?: Screen.Splash.route,
+                        pendingIntentRoute = pendingRoute,
+                        onPendingIntentConsumed = { pendingIntentRoute.value = null },
                         modifier = Modifier
                     )
                 }
             }
         }
     }
+}
 
-    @Deprecated("Use Activity Result API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        facebookSignInOnlyService.passActivityResult(requestCode, resultCode, data)
+internal fun resolveNotificationDeepLink(scheme: String?, authority: String?, reminderId: String?): String? {
+    if (scheme != "dotreminder" || reminderId.isNullOrBlank()) return null
+    return when (authority) {
+        "reminder-alert", "location-alert", "upcoming-alarm", "widget-reminder" ->
+            Screen.Edit.createRoute(reminderId)
+        else -> null
     }
 }

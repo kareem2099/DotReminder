@@ -41,7 +41,7 @@ class ObserveAppLockPolicyTest {
         val prefs = MutableSharedFlow<BiometricLockPreference>(extraBufferCapacity = 1)
         val ids = MutableStateFlow("")
         scope.launch { observeAppLockPolicy(ids, prefs, lock) }
-        lock.verifiedSignIn("incoming")
+        lock.verifiedSignIn("incoming", lock.beginSignIn())
         ids.value = "incoming"
         assertEquals(AppLockPhase.CHECKING, lock.state.value.phase)
         assertFalse(lock.state.value.canReveal)
@@ -58,7 +58,7 @@ class ObserveAppLockPolicyTest {
         lock.beginSignOut(); ids.value = ""; lock.finishSignOut(true)
         assertTrue(lock.state.value.canReveal)
         ids.value = "second"
-        lock.verifiedSignIn("second")
+        lock.verifiedSignIn("second", lock.beginSignIn())
         assertFalse(lock.state.value.canReveal)
         assertEquals(AppLockError.PREFERENCES, lock.state.value.error)
         lock.stop(); lock.start()

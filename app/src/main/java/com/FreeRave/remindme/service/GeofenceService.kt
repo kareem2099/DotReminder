@@ -4,305 +4,261 @@ import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.google.android.gms.location.*
+import com.FreeRave.remindme.model.Reminder
+import com.FreeRave.remindme.reminders.locationTrigger
+import com.FreeRave.remindme.utils.GeofenceBroadcastReceiver
+import com.FreeRave.remindme.utils.LocationBasedNotificationUtils
+import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationServices
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import com.FreeRave.remindme.model.Reminder
-import com.FreeRave.remindme.utils.GeofenceBroadcastReceiver
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "GeofenceService"
-private const val PREFS_NAME = "geofence_prefs"
-private const val KEY_REGISTERED_GEOFENCES = "registered_geofences"
-private const val MAX_GEOFENCES = 100 // Android's limit per app
+private const val MAX_GEOFENCES = 100
+private const val REQUEST_TIMEOUT_MS = 8_000L
+private const val REGISTERED = "location_reminders"
+private const val REMOVALS = "registered_geofences"
+private const val COMPLETED = "completed_location_reminders"
+
+internal enum class LocationAccess {
+    PRECISE, BACKGROUND, LOCATION_OFF, READY;
+
+    companion object {
+        fun current(context: Context): LocationAccess = when {
+            !context.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) -> PRECISE
+            !context.hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) -> BACKGROUND
+            !context.getSystemService(LocationManager::class.java).isLocationEnabled -> LOCATION_OFF
+            else -> READY
+        }
+
+        private fun Context.hasPermission(permission: String): Boolean =
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+    }
+}
 
 @Singleton
-class GeofenceService @Inject constructor(
-    @ApplicationContext private val context: Context
-) {
-    private val geofencingClient: GeofencingClient = LocationServices.getGeofencingClient(context)
-    private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+class GeofenceService @Inject constructor(@ApplicationContext private val context: Context) {
+    private val client = LocationServices.getGeofencingClient(context)
+    private val prefs = context.getSharedPreferences("geofence_prefs", Context.MODE_PRIVATE)
     private val gson = Gson()
+    private val mutex = Mutex()
+    private val registered = read<Map<String, Reminder>>(REGISTERED).orEmpty().toMutableMap()
+    // This key also contains request IDs registered by older versions.
+    private val pendingRemovals = read<Set<String>>(REMOVALS).orEmpty().toMutableSet()
+    private val completed = prefs.getStringSet(COMPLETED, emptySet()).orEmpty().toMutableSet()
+    private val confirmedThisProcess = mutableSetOf<String>()
 
-    init {
-        // Restore geofences on service initialization
-        CoroutineScope(Dispatchers.IO).launch {
-            restoreGeofences()
+    private val pendingIntent by lazy {
+        val intent = Intent(context, GeofenceBroadcastReceiver::class.java)
+            .setAction(GeofenceBroadcastReceiver.ACTION_GEOFENCE)
+        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
+    }
+
+    suspend fun syncReminder(reminder: Reminder): Boolean = mutex.withLock {
+        if (reminder.isLocationBased) {
+            retryRemovals()
+            register(reminder)
+        } else remove(setOf(reminder.id))
+    }
+
+    internal suspend fun invalidateRegistrations() = mutex.withLock { confirmedThisProcess.clear() }
+
+    suspend fun reconcile(userId: String, reminders: List<Reminder>, authoritative: Boolean) {
+        val completedOnServer = reminders.filter { it.userId == userId && it.locationCompleted }
+            .mapTo(mutableSetOf()) { it.id }
+        val candidates = reminders.asSequence()
+            .filter { it.userId == userId && it.locationTrigger() != null }
+            .sortedWith(compareByDescending<Reminder> { it.geofencePriority }.thenBy { it.id })
+            .take(MAX_GEOFENCES).associateBy { it.id }
+
+        mutex.withLock {
+            val stale = registered.values.filter {
+                it.userId != userId || it.id in completedOnServer || authoritative && it.id !in candidates
+            }.mapTo(mutableSetOf()) { it.id }
+            remove(stale)
+            retryRemovals()
         }
-    }
-
-    // Persistence methods
-    private fun saveRegisteredGeofences(geofenceIds: Set<String>) {
-        val json = gson.toJson(geofenceIds)
-        prefs.edit().putString(KEY_REGISTERED_GEOFENCES, json).apply()
-    }
-
-    private fun getRegisteredGeofences(): Set<String> {
-        val json = prefs.getString(KEY_REGISTERED_GEOFENCES, null)
-        return if (json != null) {
-            try {
-                gson.fromJson(json, object : TypeToken<Set<String>>() {}.type)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to parse registered geofences", e)
-                emptySet()
+        candidates.values.forEach { reminder ->
+            mutex.withLock {
+                if ((registered[reminder.id]?.time ?: Long.MIN_VALUE) <= reminder.time) register(reminder)
             }
-        } else {
-            emptySet()
         }
     }
 
-    private fun addRegisteredGeofence(geofenceId: String) {
-        val current = getRegisteredGeofences().toMutableSet()
-        current.add(geofenceId)
-        saveRegisteredGeofences(current)
+    suspend fun restore(userId: String) {
+        val saved = mutex.withLock { registered.values.toList() }
+        reconcile(userId, saved, authoritative = false)
     }
 
-    private fun removeRegisteredGeofence(geofenceId: String) {
-        val current = getRegisteredGeofences().toMutableSet()
-        current.remove(geofenceId)
-        saveRegisteredGeofences(current)
+    suspend fun unregisterGeofence(reminderId: String) = unregisterGeofences(setOf(reminderId))
+
+    suspend fun unregisterGeofences(ids: Set<String>) = mutex.withLock {
+        if (completed.removeAll(ids)) {
+            prefs.edit().putStringSet(COMPLETED, completed.toSet()).apply()
+        }
+        remove(ids)
     }
 
-    private fun clearRegisteredGeofences() {
-        prefs.edit().remove(KEY_REGISTERED_GEOFENCES).apply()
+    suspend fun clearAll() = mutex.withLock {
+        val allIds = registered.keys.toSet()
+        confirmedThisProcess.clear()
+        if (allIds.isNotEmpty()) remove(allIds)
+        else retryRemovals()
     }
 
-    // Geofence management methods
-    fun getActiveGeofenceCount(): Int = getRegisteredGeofences().size
-
-    fun canRegisterMoreGeofences(count: Int = 1): Boolean {
-        return getActiveGeofenceCount() + count <= MAX_GEOFENCES
+    internal suspend fun deliverTransition(
+        id: String,
+        userId: String,
+        transition: Int,
+        deliver: suspend (Reminder) -> Unit
+    ) {
+        val target = mutex.withLock {
+            val reminder = registered[id] ?: return
+            reminder.takeIf {
+                it.userId == userId && id !in completed && it.locationTrigger()?.accepts(transition) == true
+            }
+        } ?: return
+        deliver(target)
     }
 
-    /**
-     * Attempts to make room for new geofences by removing lower priority ones if needed
-     * Returns true if space is available (either was available or made available)
-     */
-    suspend fun ensureGeofenceCapacity(reminders: List<Reminder>): Boolean {
-        val currentCount = getActiveGeofenceCount()
-        val neededSpace = reminders.size
+    internal suspend fun completeReminder(id: String, userId: String, enqueueCompletion: () -> Unit) {
+        mutex.withLock {
+            if (registered[id]?.userId != userId) return
+            completed.add(id)
+            // Persist the local confirmation before dismissing the notification.
+            prefs.edit().putStringSet(COMPLETED, completed.toSet()).apply()
+            try {
+                enqueueCompletion()
+            } finally {
+                com.FreeRave.remindme.utils.NotificationUtils.cancelSnooze(context, id)
+                remove(setOf(id))
+            }
+        }
+    }
 
-        // If we have enough space, return true
-        if (currentCount + neededSpace <= MAX_GEOFENCES) {
+    internal suspend fun clearCompleted(reminderId: String) {
+        mutex.withLock {
+            if (completed.remove(reminderId)) {
+                prefs.edit().putStringSet(COMPLETED, completed.toSet()).apply()
+            }
+            confirmedThisProcess.remove(reminderId)
+        }
+    }
+
+    private suspend fun register(reminder: Reminder): Boolean {
+        if (reminder.locationCompleted || reminder.id in completed) return remove(setOf(reminder.id))
+        val trigger = reminder.locationTrigger() ?: run {
+            remove(setOf(reminder.id))
+            return false
+        }
+        val old = registered[reminder.id]
+        val sameBoundary = old?.locationTrigger() == trigger
+        if (LocationAccess.current(context) != LocationAccess.READY || reminder.id in pendingRemovals) {
+            if (old != null && !sameBoundary) remove(setOf(reminder.id))
+            confirmedThisProcess.remove(reminder.id)
+            return false
+        }
+        if (sameBoundary && reminder.id in confirmedThisProcess) {
+            if (old != reminder) {
+                registered[reminder.id] = reminder
+                persist()
+            }
             return true
         }
-
-        // Calculate how many we need to remove
-        val excess = (currentCount + neededSpace) - MAX_GEOFENCES
-        if (excess <= 0) return true
-
-        // Get all registered geofence IDs and their priorities
-        val registeredIds = getRegisteredGeofences()
-        val remindersToRemove = mutableListOf<String>()
-
-        // Sort by priority (lowest first) and remove excess lowest priority geofences
-        val sortedByPriority = reminders.sortedBy { it.geofencePriority }
-        var removedCount = 0
-
-        for (reminder in sortedByPriority) {
-            if (removedCount >= excess) break
-            if (registeredIds.contains(reminder.id)) {
-                remindersToRemove.add(reminder.id)
-                removedCount++
-            }
-        }
-
-        // Remove the lowest priority geofences
-        for (reminderId in remindersToRemove) {
-            try {
-                unregisterGeofence(reminderId)
-                Log.d(TAG, "Removed low priority geofence $reminderId to make room for new ones")
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to remove geofence $reminderId", e)
-            }
-        }
-
-        // Check if we now have enough space
-        return getActiveGeofenceCount() + neededSpace <= MAX_GEOFENCES
-    }
-
-    suspend fun restoreGeofences() {
-        val registeredIds = getRegisteredGeofences()
-        if (registeredIds.isNotEmpty()) {
-            Log.d(TAG, "Restoring ${registeredIds.size} geofences: $registeredIds")
-            // Note: In a real implementation, you'd need to fetch the reminder data
-            // from your data source and re-register them. For now, we'll just log.
-            // This would typically be called with actual reminder data.
-        }
-    }
-
-    suspend fun registerGeofence(reminder: Reminder) {
-        registerGeofences(listOf(reminder))
-    }
-
-    suspend fun registerGeofences(reminders: List<Reminder>) {
-        val locationReminders = reminders.filter { isLocationBased(it) }
-        if (locationReminders.isEmpty()) {
-            Log.d(TAG, "No location-based reminders to register")
-            return
-        }
-
-        // Try to ensure capacity by removing lower priority geofences if needed
-        if (!ensureGeofenceCapacity(locationReminders)) {
-            Log.e(TAG, "Cannot register ${locationReminders.size} geofences. Even after cleanup, limit is $MAX_GEOFENCES, currently have ${getActiveGeofenceCount()}")
-            return
-        }
-
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            Log.e(TAG, "Fine location permission not granted, cannot register geofences")
-            return
-        }
-
-        // Check if GPS is enabled - if not, log and return without registering
-        if (!com.FreeRave.remindme.utils.LocationUtils.isGpsEnabled(context)) {
-            Log.w(TAG, "GPS/Location services not enabled, cannot register geofences for location-based reminders")
-            return
-        }
-
-        try {
-            val geofences = locationReminders.map { buildGeofence(it) }
-            val geofencingRequest = GeofencingRequest.Builder()
-                .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
-                .addGeofences(geofences)
-                .build()
-
-            // Create a unique pending intent for the batch - use a hash of all reminder IDs
-            val intent = Intent(context, GeofenceBroadcastReceiver::class.java)
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                locationReminders.joinToString(",").hashCode(),
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            geofencingClient.addGeofences(geofencingRequest, pendingIntent).await()
-
-            // Persist registered geofence IDs
-            locationReminders.forEach { addRegisteredGeofence(it.id) }
-
-            Log.d(TAG, "Registered ${locationReminders.size} geofences for reminders: ${locationReminders.map { it.id }}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to register geofences for reminders: ${locationReminders.map { it.id }}", e)
-        }
-    }
-
-    /**
-     * Check if GPS is enabled and return appropriate status
-     */
-    fun checkGpsStatus(): GpsStatus {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            return GpsStatus.NO_PERMISSION
-        }
-        return if (com.FreeRave.remindme.utils.LocationUtils.isGpsEnabled(context)) {
-            GpsStatus.ENABLED
-        } else {
-            GpsStatus.DISABLED
-        }
-    }
-
-    enum class GpsStatus {
-        ENABLED,
-        DISABLED,
-        NO_PERMISSION
-    }
-
-    suspend fun unregisterGeofence(reminderId: String) {
-        try {
-            // Try to remove using individual pending intent first
-            var intent = Intent(context, GeofenceBroadcastReceiver::class.java)
-            var pendingIntent = PendingIntent.getBroadcast(
-                context,
-                reminderId.hashCode(),
-                intent,
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            if (pendingIntent != null) {
-                geofencingClient.removeGeofences(pendingIntent).await()
-                removeRegisteredGeofence(reminderId)
-                Log.d(TAG, "Geofence unregistered for reminder $reminderId")
-                return
-            }
-
-            // If individual pending intent not found, try to remove from batch
-            // This is a simplified approach - in production, you'd need better tracking
-            Log.w(TAG, "Individual geofence not found for $reminderId, may be part of a batch")
-            removeRegisteredGeofence(reminderId)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to unregister geofence for reminder $reminderId", e)
-        }
-    }
-
-    suspend fun unregisterAllGeofences() {
-        try {
-            val registeredIds = getRegisteredGeofences()
-            if (registeredIds.isNotEmpty()) {
-                geofencingClient.removeGeofences(registeredIds.toList()).await() // Remove all geofences by IDs
-            }
-            clearRegisteredGeofences()
-            Log.d(TAG, "All geofences unregistered")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to unregister all geofences", e)
-        }
-    }
-
-    suspend fun restoreGeofencesWithData(reminders: List<Reminder>) {
-        val registeredIds = getRegisteredGeofences()
-        if (registeredIds.isNotEmpty()) {
-            val remindersToRestore = reminders.filter { it.id in registeredIds && isLocationBased(it) }
-            if (remindersToRestore.isNotEmpty()) {
-                Log.d(TAG, "Restoring ${remindersToRestore.size} geofences from ${reminders.size} available reminders")
-                registerGeofences(remindersToRestore)
-            }
-        }
-    }
-
-    // Note: Removing all geofences requires storing geofence IDs or pending intents separately
-
-    private fun buildGeofence(reminder: Reminder): Geofence {
-        val transitionTypes = when (reminder.geofenceTransitionType) {
-            1 -> Geofence.GEOFENCE_TRANSITION_ENTER
-            2 -> Geofence.GEOFENCE_TRANSITION_EXIT
-            3 -> Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
-            else -> Geofence.GEOFENCE_TRANSITION_ENTER
-        }
-
-        val builder = Geofence.Builder()
+        if (old == null && registered.size >= MAX_GEOFENCES) return false
+        val geofence = Geofence.Builder()
             .setRequestId(reminder.id)
-            .setCircularRegion(
-                reminder.latitude ?: 0.0,
-                reminder.longitude ?: 0.0,
-                reminder.geofenceRadius
-            )
+            .setCircularRegion(trigger.latitude, trigger.longitude, trigger.radius)
             .setExpirationDuration(Geofence.NEVER_EXPIRE)
-            .setTransitionTypes(transitionTypes)
-
-        // Add dwell time if specified (converts milliseconds to seconds for API)
-        reminder.geofenceDwellTimeMillis?.let { dwellTime ->
-            if (dwellTime > 0) {
-                // Add dwell transition type if not already present
-                val dwellTransitionTypes = transitionTypes or Geofence.GEOFENCE_TRANSITION_DWELL
-                builder.setTransitionTypes(dwellTransitionTypes)
-                builder.setLoiteringDelay((dwellTime / 1000).toInt()) // Convert to seconds
+            .setTransitionTypes(trigger.monitoredTransitions)
+            .apply {
+                if (trigger.monitoredTransitions and Geofence.GEOFENCE_TRANSITION_DWELL != 0) {
+                    setLoiteringDelay(checkNotNull(trigger.dwellMillis))
+                }
+            }.build()
+        val initialTrigger = when {
+            sameBoundary -> 0
+            trigger.monitoredTransitions and Geofence.GEOFENCE_TRANSITION_DWELL != 0 -> GeofencingRequest.INITIAL_TRIGGER_DWELL
+            trigger.includesArrival -> GeofencingRequest.INITIAL_TRIGGER_ENTER
+            else -> 0
+        }
+        val request = GeofencingRequest.Builder().setInitialTrigger(initialTrigger).addGeofence(geofence).build()
+        return withContext(NonCancellable) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                confirmedThisProcess.remove(reminder.id)
+                return@withContext false
+            }
+            try {
+                withTimeout(REQUEST_TIMEOUT_MS) { client.addGeofences(request, pendingIntent).await() }
+                registered[reminder.id] = reminder
+                confirmedThisProcess.add(reminder.id)
+                persist()
+                true
+            } catch (error: SecurityException) {
+                Log.w(TAG, "Location permission missing while registering geofence", error)
+                confirmedThisProcess.remove(reminder.id)
+                false
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not register the location reminder", error)
+                if (old != null && !sameBoundary) remove(setOf(reminder.id))
+                false
             }
         }
-
-        return builder.build()
     }
 
-    private fun isLocationBased(reminder: Reminder): Boolean {
-        return reminder.isLocationBased &&
-               reminder.latitude != null &&
-               reminder.longitude != null
+    private suspend fun remove(ids: Set<String>): Boolean {
+        if (ids.isEmpty()) return true
+        val known = ids.filter { it in registered || it in pendingRemovals }
+        if (known.isEmpty()) return true
+        known.forEach { id ->
+            registered.remove(id)
+            confirmedThisProcess.remove(id)
+            pendingRemovals.add(id)
+            LocationBasedNotificationUtils.dismiss(context, id)
+        }
+        persist()
+        retryRemovals()
+        return known.none { it in pendingRemovals }
+    }
+
+    private suspend fun retryRemovals() {
+        if (pendingRemovals.isEmpty()) return
+        withContext(NonCancellable) {
+            try {
+                withTimeout(REQUEST_TIMEOUT_MS) { client.removeGeofences(pendingRemovals.toList()).await() }
+                pendingRemovals.clear()
+                persist()
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not remove old location reminders", error)
+            }
+        }
+    }
+
+    private inline fun <reified T> read(key: String): T? = try {
+        prefs.getString(key, null)?.let { gson.fromJson(it, object : TypeToken<T>() {}.type) }
+    } catch (error: RuntimeException) {
+        Log.w(TAG, "Could not read local location reminders", error)
+        null
+    }
+
+    private fun persist() {
+        prefs.edit().putString(REGISTERED, gson.toJson(registered))
+            .putString(REMOVALS, gson.toJson(pendingRemovals)).apply()
     }
 }

@@ -6,8 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.FreeRave.remindme.R
 import com.FreeRave.remindme.data.UserPreferencesRepository
+import com.FreeRave.remindme.screens.auth.FirebaseSignOutGateway
 import com.FreeRave.remindme.service.BiometricAuthManager
 import com.FreeRave.remindme.service.BiometricAvailability
+import com.FreeRave.remindme.service.BiometricKeyInvalidatedException
 import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
 import com.google.firebase.auth.FirebaseAuth
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,7 +24,8 @@ internal class AppLockViewModel @Inject constructor(
     private val preferences: UserPreferencesRepository,
     private val authService: FirebaseAuthServiceInterface,
     private val auth: FirebaseAuth,
-    private val biometrics: BiometricAuthManager
+    private val biometrics: BiometricAuthManager,
+    private val signOutGateway: FirebaseSignOutGateway
 ) : ViewModel() {
     val state = session.controller.state
     private var policyJob: Job? = null
@@ -45,6 +48,7 @@ internal class AppLockViewModel @Inject constructor(
         return try {
             biometrics.authenticate(activity, activity.getString(R.string.app_lock_title),
                 activity.getString(R.string.app_lock_prompt), activity.getString(R.string.security_cancel),
+                recreateKeyIfInvalidated = false,
                 onSuccess = {
                     if (auth.currentUser?.uid == uid) session.controller.accept(attempt)
                     else session.controller.reject(attempt, AppLockError.FAILED)
@@ -54,15 +58,20 @@ internal class AppLockViewModel @Inject constructor(
                     BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> AppLockError.LOCKOUT
                     else -> AppLockError.UNAVAILABLE
                 }) })
-        } catch (_: RuntimeException) { session.controller.reject(attempt, AppLockError.UNAVAILABLE); null }
+        } catch (_: BiometricKeyInvalidatedException) {
+            session.controller.reject(attempt, AppLockError.BIOMETRIC_CHANGED)
+            null
+        } catch (_: RuntimeException) {
+            session.controller.reject(attempt, AppLockError.UNAVAILABLE)
+            null
+        }
     }
     fun signInAgain(onSignedOut: () -> Unit) {
         if (state.value.phase == AppLockPhase.SIGNING_OUT) return
         session.controller.beginSignOut()
         viewModelScope.launch {
             try {
-                auth.signOut()
-                check(auth.currentUser == null)
+                check(signOutGateway.signOutCompletely())
                 onSignedOut()
                 session.controller.finishSignOut(true)
             } catch (e: CancellationException) { throw e }

@@ -33,18 +33,4 @@ class LoginRulesTest {
     @Test fun `disabled remember email does not fill stored data`() {
         assertEquals("", rememberedEmailForForm("", false, false, "other@example.com"))
     }
-    @Test fun `biometrics cannot create a session from a remembered email alone`() {
-        assertFalse(canUnlockBiometricSession(true, "user@example.com", true, true, null, null))
-        assertFalse(canUnlockBiometricSession(true, "user@example.com", true, true, "", "user@example.com"))
-    }
-    @Test fun `biometrics require a matching authenticated email`() {
-        assertFalse(canUnlockBiometricSession(true, "user@example.com", true, true, "uid", "other@example.com"))
-        assertTrue(canUnlockBiometricSession(true, "USER@example.com", true, true, "uid", "user@example.com"))
-    }
-    @Test fun `biometric preference hardware and remembered email remain required`() {
-        assertFalse(canUnlockBiometricSession(false, "user@example.com", true, true, "uid", "user@example.com"))
-        assertFalse(canUnlockBiometricSession(true, "user@example.com", false, true, "uid", "user@example.com"))
-        assertFalse(canUnlockBiometricSession(true, "user@example.com", true, false, "uid", "user@example.com"))
-        assertFalse(canUnlockBiometricSession(true, "", true, true, "uid", "user@example.com"))
-    }
 }

@@ -6,83 +6,69 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.FreeRave.remindme.R
 import com.FreeRave.remindme.data.ThemeSetting
-import com.FreeRave.remindme.screens.settings.*
-import com.FreeRave.remindme.screens.settings.components.*
+import com.FreeRave.remindme.pro.isProOnlyTheme
+import com.FreeRave.remindme.screens.settings.ThemeOption
+import com.FreeRave.remindme.screens.settings.components.SettingsChoiceRow
+import com.FreeRave.remindme.screens.settings.components.SettingsChoiceSheet
+import com.FreeRave.remindme.screens.settings.titleResource
 
 @Composable
 internal fun ThemeBottomSheet(
-    showSheet: Boolean, availableThemes: List<ThemeOption>, selectedTheme: ThemeSetting,
-    progress: ThemeUnlockProgress, onThemeSelected: (ThemeSetting) -> Unit,
-    onReward: (ThemeSetting) -> Unit, onDismiss: () -> Unit, ownsPro: Boolean = false
+    showSheet: Boolean,
+    availableThemes: List<ThemeOption>,
+    selectedTheme: ThemeSetting,
+    hasPro: Boolean = false,
+    onThemeSelected: (ThemeSetting) -> Unit,
+    onUnlockPro: () -> Unit = {},
+    onDismiss: () -> Unit
 ) {
     if (!showSheet) return
-    val context = LocalContext.current
-    val rewardCallback by rememberUpdatedState(onReward)
-    val selectCallback by rememberUpdatedState(onThemeSelected)
-    val ads = remember(context) { ThemeRewardedAdController(context, { rewardCallback(it) }, { selectCallback(it) }) }
-    DisposableEffect(ads) { onDispose { ads.dispose() } }
-    val dismiss = { ads.reset(); onDismiss() }
-    SettingsChoiceSheet(stringResource(R.string.settings_choose_theme), stringResource(R.string.settings_theme_hint), dismiss) {
+    SettingsChoiceSheet(
+        title = stringResource(R.string.settings_choose_theme),
+        subtitle = stringResource(R.string.settings_theme_hint),
+        onDismiss = onDismiss
+    ) {
         availableThemes.forEach { option ->
             val theme = option.setting
-            val unlocked = ownsPro || progress.unlocked(theme)
+            val unlocked = hasPro || !theme.isProOnlyTheme
             SettingsChoiceRow(
-                title = stringResource(theme.titleResource), selected = selectedTheme == theme,
-                subtitle = if (unlocked) "" else stringResource(R.string.settings_theme_locked, progress.watched(theme), REQUIRED_THEME_ADS),
-                enabled = !ads.busy,
+                title = stringResource(theme.titleResource),
+                selected = unlocked && selectedTheme == theme,
+                subtitle = if (unlocked) "" else stringResource(R.string.settings_theme_pro_locked),
                 onClick = {
-                    if (unlocked) { onThemeSelected(theme); dismiss() }
-                    else ads.load(theme, progress.watched(theme))
+                    if (unlocked) {
+                        onThemeSelected(theme)
+                        onDismiss()
+                    } else {
+                        onDismiss()
+                        onUnlockPro()
+                    }
                 },
                 leading = { ThemeSwatch(theme) },
                 trailing = {
-                    if (!unlocked) Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp))
-                    else RadioButton(selected = selectedTheme == theme, onClick = null, enabled = !ads.busy)
+                    if (!unlocked) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        RadioButton(selected = selectedTheme == theme, onClick = null)
+                    }
                 }
             )
-        }
-    }
-    ThemeAdDialog(ads.status, onReset = ads::reset, onDismiss = dismiss)
-}
-
-@Composable
-private fun ThemeAdDialog(status: ThemeAdStatus, onReset: () -> Unit, onDismiss: () -> Unit) {
-    when (status) {
-        ThemeAdStatus.Idle, ThemeAdStatus.Showing -> Unit
-        ThemeAdStatus.Loading -> AlertDialog(
-            onDismissRequest = onReset,
-            title = { Text(stringResource(R.string.settings_theme_loading_ad)) },
-            text = { LinearProgressIndicator() },
-            confirmButton = { TextButton(onClick = onReset) { Text(stringResource(R.string.settings_cancel)) } }
-        )
-        ThemeAdStatus.Error -> AlertDialog(
-            onDismissRequest = onReset,
-            title = { Text(stringResource(R.string.settings_theme_ad_error_title)) },
-            text = { Text(stringResource(R.string.settings_theme_ad_error)) },
-            confirmButton = { TextButton(onClick = onReset) { Text(stringResource(R.string.settings_done)) } }
-        )
-        is ThemeAdStatus.Rewarded -> {
-            val unlocked = status.count >= REQUIRED_THEME_ADS
-            val close = if (unlocked) onDismiss else onReset
-            AlertDialog(onDismissRequest = close,
-                title = { Text(stringResource(if (unlocked) R.string.settings_theme_unlocked_title else R.string.settings_theme_progress_title)) },
-                text = {
-                    val name = stringResource(status.theme.titleResource)
-                    Text(if (unlocked) stringResource(R.string.settings_theme_unlocked, name)
-                        else stringResource(R.string.settings_theme_progress, status.count, REQUIRED_THEME_ADS, name))
-                },
-                confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.settings_done)) } })
         }
     }
 }

@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.FreeRave.remindme.data.ThemeSetting
+import com.FreeRave.remindme.pro.rememberProEntitlement
+import com.FreeRave.remindme.pro.resolveEffectiveTheme
 import dagger.hilt.android.AndroidEntryPoint
 import com.FreeRave.remindme.navigation.AppNavGraph
 import com.FreeRave.remindme.navigation.Screen
@@ -205,10 +207,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupComposeContent(intentDestination: String?) {
         setContent {
-
+            val app = application as RemindMeApp
             val mainViewModel: MainViewModel = viewModel()
-            val currentTheme by mainViewModel.currentTheme.collectAsState()
+            val selectedTheme by mainViewModel.currentTheme.collectAsState()
             val authState by mainViewModel.authState.collectAsState()
+            val billing by app.playStore.state.collectAsState()
+            val adBank by app.proPassRepository.adBank.collectAsState()
+            val pro = rememberProEntitlement(billing, adBank)
+            val currentTheme = resolveEffectiveTheme(selectedTheme, pro.hasPro)
             val pendingRoute by pendingIntentRoute
 
             val useDarkTheme = when (currentTheme) {
@@ -229,7 +235,9 @@ class MainActivity : AppCompatActivity() {
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     AppNavGraph(
-                        store = (application as RemindMeApp).playStore,
+                        store = app.playStore,
+                        pro = pro,
+                        rewardedAds = app.proRewardedAdManager,
                         authState = authState,
                         startDestination = intentDestination ?: Screen.Splash.route,
                         pendingIntentRoute = pendingRoute,

@@ -8,8 +8,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,12 +25,19 @@ import com.FreeRave.remindme.R
 import com.FreeRave.remindme.ui.components.GlassSurface
 
 @Composable
-internal fun HomeActions(onAdd: () -> Unit, onAssistant: () -> Unit) {
+internal fun HomeActions(
+    onAdd: () -> Unit,
+    onAssistant: () -> Unit,
+    expanded: Boolean = true
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassSurface(shape = RoundedCornerShape(20.dp)) {
             IconButton(onClick = onAssistant, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Default.AutoAwesome, stringResource(R.string.home_ai_assistant),
-                    tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.Default.AutoAwesome,
+                    stringResource(R.string.home_ai_assistant),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
         if (LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.3f) {
@@ -42,14 +49,17 @@ internal fun HomeActions(onAdd: () -> Unit, onAssistant: () -> Unit) {
             ) {
                 Icon(Icons.Default.Add, stringResource(R.string.home_new_reminder))
             }
-        } else ExtendedFloatingActionButton(
-            onClick = onAdd,
-            icon = { Icon(Icons.Default.Add, null) },
-            text = { Text(stringResource(R.string.home_new_reminder)) },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp, pressedElevation = 1.dp)
-        )
+        } else {
+            ExtendedFloatingActionButton(
+                onClick = onAdd,
+                expanded = expanded,
+                icon = { Icon(Icons.Default.Add, stringResource(R.string.home_new_reminder)) },
+                text = { Text(stringResource(R.string.home_new_reminder)) },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp, pressedElevation = 1.dp)
+            )
+        }
     }
 }

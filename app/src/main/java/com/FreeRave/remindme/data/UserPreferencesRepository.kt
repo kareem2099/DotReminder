@@ -43,12 +43,6 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
         val BIOMETRIC_PROTECTED_UIDS = stringSetPreferencesKey("biometric_protected_uids")
         val TWO_FACTOR_AUTH_ENABLED = booleanPreferencesKey("two_factor_auth_enabled")
         val TWO_FACTOR_AUTH_SECRET = stringPreferencesKey("two_factor_auth_secret")
-        val APP_OPEN_ADS_ENABLED = booleanPreferencesKey("app_open_ads_enabled")
-        val OCEAN_BLUE_ADS_WATCHED = intPreferencesKey("ocean_blue_ads_watched")
-        val FOREST_GREEN_ADS_WATCHED = intPreferencesKey("forest_green_ads_watched")
-        val SUNSET_ORANGE_ADS_WATCHED = intPreferencesKey("sunset_orange_ads_watched")
-        val MIDNIGHT_PURPLE_ADS_WATCHED = intPreferencesKey("midnight_purple_ads_watched")
-        val CANDY_ADS_WATCHED = intPreferencesKey("candy_ads_watched")
         val CURRENT_SESSION_ID = stringPreferencesKey("current_session_id")
         val CURRENT_SESSION_CONFIRMED = booleanPreferencesKey("current_session_confirmed")
     }
@@ -195,113 +189,6 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
         }
     }
 
-    // --- App Open Ads ---
-    val appOpenAdsEnabled: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[PreferencesKeys.APP_OPEN_ADS_ENABLED] ?: DEFAULT_APP_OPEN_ADS_ENABLED
-        }
-
-    suspend fun saveAppOpenAdsEnabled(isEnabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.APP_OPEN_ADS_ENABLED] = isEnabled
-        }
-    }
-
-    // --- Ocean Blue Theme Ads Watched ---
-    val oceanBlueAdsWatched: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PreferencesKeys.OCEAN_BLUE_ADS_WATCHED] ?: 0
-        }
-
-    suspend fun incrementOceanBlueAdsWatched() {
-        context.dataStore.edit { preferences ->
-            val currentCount = preferences[PreferencesKeys.OCEAN_BLUE_ADS_WATCHED] ?: 0
-            preferences[PreferencesKeys.OCEAN_BLUE_ADS_WATCHED] = currentCount + 1
-        }
-    }
-
-    suspend fun resetOceanBlueAdsWatched() {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.OCEAN_BLUE_ADS_WATCHED] = 0
-        }
-    }
-
-    // --- Forest Green Theme Ads Watched ---
-    val forestGreenAdsWatched: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PreferencesKeys.FOREST_GREEN_ADS_WATCHED] ?: 0
-        }
-
-    suspend fun incrementForestGreenAdsWatched() {
-        context.dataStore.edit { preferences ->
-            val currentCount = preferences[PreferencesKeys.FOREST_GREEN_ADS_WATCHED] ?: 0
-            preferences[PreferencesKeys.FOREST_GREEN_ADS_WATCHED] = currentCount + 1
-        }
-    }
-
-    suspend fun resetForestGreenAdsWatched() {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.FOREST_GREEN_ADS_WATCHED] = 0
-        }
-    }
-
-    // --- Sunset Orange Theme Ads Watched ---
-    val sunsetOrangeAdsWatched: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PreferencesKeys.SUNSET_ORANGE_ADS_WATCHED] ?: 0
-        }
-
-    suspend fun incrementSunsetOrangeAdsWatched() {
-        context.dataStore.edit { preferences ->
-            val currentCount = preferences[PreferencesKeys.SUNSET_ORANGE_ADS_WATCHED] ?: 0
-            preferences[PreferencesKeys.SUNSET_ORANGE_ADS_WATCHED] = currentCount + 1
-        }
-    }
-
-    suspend fun resetSunsetOrangeAdsWatched() {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUNSET_ORANGE_ADS_WATCHED] = 0
-        }
-    }
-
-    // --- Midnight Purple Theme Ads Watched ---
-    val midnightPurpleAdsWatched: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PreferencesKeys.MIDNIGHT_PURPLE_ADS_WATCHED] ?: 0
-        }
-
-    suspend fun incrementMidnightPurpleAdsWatched() {
-        context.dataStore.edit { preferences ->
-            val currentCount = preferences[PreferencesKeys.MIDNIGHT_PURPLE_ADS_WATCHED] ?: 0
-            preferences[PreferencesKeys.MIDNIGHT_PURPLE_ADS_WATCHED] = currentCount + 1
-        }
-    }
-
-    suspend fun resetMidnightPurpleAdsWatched() {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.MIDNIGHT_PURPLE_ADS_WATCHED] = 0
-        }
-    }
-
-    // --- Candy Theme Ads Watched ---
-    val candyAdsWatched: Flow<Int> = context.dataStore.data
-        .map { preferences ->
-            preferences[PreferencesKeys.CANDY_ADS_WATCHED] ?: 0
-        }
-
-    suspend fun incrementCandyAdsWatched() {
-        context.dataStore.edit { preferences ->
-            val currentCount = preferences[PreferencesKeys.CANDY_ADS_WATCHED] ?: 0
-            preferences[PreferencesKeys.CANDY_ADS_WATCHED] = currentCount + 1
-        }
-    }
-
-    suspend fun resetCandyAdsWatched() {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.CANDY_ADS_WATCHED] = 0
-        }
-    }
-
     // --- Current Session ID ---
     val currentSessionId: Flow<String?> = context.dataStore.data
         .map { preferences ->
@@ -343,7 +230,6 @@ class UserPreferencesRepository @Inject constructor(@ApplicationContext private 
         const val NO_DEFAULT_TIME_SET = -1 // Sentinel value for no default time
         const val DEFAULT_REMEMBER_ME_ENABLED = false // Added default
         const val DEFAULT_BIOMETRIC_LOGIN_ENABLED = false // Added default
-        const val DEFAULT_APP_OPEN_ADS_ENABLED = true
         const val DEFAULT_SESSION_ID = ""
     }
 }

@@ -36,7 +36,13 @@ import com.FreeRave.remindme.screens.places.SAVED_PLACE_RESULT
 import com.FreeRave.remindme.screens.places.SavedPlacesScreen
 import com.FreeRave.remindme.pro.PlayProduct
 import com.FreeRave.remindme.pro.PlayStore
+import com.FreeRave.remindme.pro.ProEntitlement
+import com.FreeRave.remindme.pro.ProRewardedAdManager
+import com.FreeRave.remindme.R
 import com.FreeRave.remindme.ui.theme.GlassTheme
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import kotlinx.coroutines.delay
 import com.FreeRave.remindme.screens.calendar.CalendarScreen
 import com.FreeRave.remindme.screens.category.CategoriesScreen
 import com.FreeRave.remindme.screens.templates.TemplatesScreen
@@ -52,6 +58,8 @@ private val PUBLIC_AUTH_ROUTES = setOf(
 @Composable
 fun AppNavGraph(
     store: PlayStore,
+    pro: ProEntitlement,
+    rewardedAds: ProRewardedAdManager,
     authState: com.FreeRave.remindme.service.AuthSessionState,
     startDestination: String = Screen.Splash.route,
     pendingIntentRoute: String? = null,
@@ -112,7 +120,7 @@ fun AppNavGraph(
         }
 
         composable(Screen.Settings.route) {
-            SettingsScreen(navController, ownsPro = billing.ownsPro)
+            SettingsScreen(navController, hasPro = pro.hasPro)
         }
 
         composable(Screen.AccountSecurity.route) {
@@ -150,25 +158,80 @@ fun AppNavGraph(
 
         composable(Screen.Pro.route) {
             val activity = LocalActivity.current
-            LaunchedEffect(Unit) { store.refresh() }
+            val context = LocalContext.current
+            val resources = LocalResources.current
+            val adLoadState by rewardedAds.loadState.collectAsStateWithLifecycle()
+            var verifyingReward by rememberSaveable { mutableStateOf(false) }
+            var baselineUntilMillis by rememberSaveable { mutableStateOf(0L) }
+            var adErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(Unit) {
+                store.refresh()
+                if (!pro.ownsLifetime) rewardedAds.preload(context)
+            }
+            LaunchedEffect(pro.adBank.untilMillis, verifyingReward) {
+                if (verifyingReward && pro.adBank.untilMillis > baselineUntilMillis) {
+                    verifyingReward = false
+                    adErrorMessage = null
+                }
+            }
+            LaunchedEffect(verifyingReward) {
+                if (verifyingReward) {
+                    delay(20_000L)
+                    verifyingReward = false
+                }
+            }
+
             GlassTheme {
-                ProScreen(billing, { navController.popBackStack() },
-                    { if (activity != null) store.buy(activity, PlayProduct.PRO) },
-                    { store.refresh(restore = true) },
-                    { navController.navigate(Screen.Support.route) { launchSingleTop = true } },
-                    { navController.navigate(Screen.SavedPlaces.route) })
+                ProScreen(
+                    store = billing,
+                    pro = pro,
+                    isSignedIn = authState.userId.isNotBlank(),
+                    adLoadState = adLoadState,
+                    verifyingReward = verifyingReward,
+                    adErrorMessage = adErrorMessage,
+                    onBack = { navController.popBackStack() },
+                    onBuy = { if (activity != null) store.buy(activity, PlayProduct.PRO) },
+                    onRestore = { store.refresh(restore = true) },
+                    onWatchAd = {
+                        adErrorMessage = null
+                        val host = activity
+                        val uid = authState.userId
+                        if (host != null && uid.isNotBlank()) {
+                            val beforeUntil = pro.adBank.untilMillis
+                            rewardedAds.show(
+                                activity = host,
+                                userId = uid,
+                                onRewarded = {
+                                    baselineUntilMillis = beforeUntil
+                                    verifyingReward = true
+                                },
+                                onClosed = {},
+                                onShowFailed = {
+                                    adErrorMessage = resources.getString(R.string.pro_ad_pass_unavailable)
+                                }
+                            )
+                        }
+                    },
+                    onRetryAd = {
+                        adErrorMessage = null
+                        rewardedAds.preload(context)
+                    },
+                    onSupport = { navController.navigate(Screen.Support.route) { launchSingleTop = true } },
+                    onSavedPlaces = { navController.navigate(Screen.SavedPlaces.route) }
+                )
                 StoreFeedback(billing, store::clearMessage)
             }
         }
 
         composable(Screen.SavedPlaces.route) {
-            SavedPlacesScreen(billing.ownsPro, { navController.popBackStack() },
+            SavedPlacesScreen(pro.hasPro, { navController.popBackStack() },
                 { if (!navController.popBackStack(Screen.Pro.route, false)) navController.navigate(Screen.Pro.route) },
                 onSelect = null)
         }
 
         composable(Screen.PickSavedPlace.route) {
-            SavedPlacesScreen(billing.ownsPro, { navController.popBackStack() },
+            SavedPlacesScreen(pro.hasPro, { navController.popBackStack() },
                 { navController.navigate(Screen.Pro.route) },
                 onSelect = { place ->
                     navController.previousBackStackEntry?.savedStateHandle?.set(SAVED_PLACE_RESULT, place)
@@ -180,7 +243,7 @@ fun AppNavGraph(
             val viewModel: BadgeViewModel = hiltViewModel()
             val reminders by viewModel.reminders.collectAsStateWithLifecycle()
             GlassTheme {
-                BadgesScreen(badgeCatalog(reminders, billing.ownsPro, billing.isSupporter)) { navController.popBackStack() }
+                BadgesScreen(badgeCatalog(reminders, pro.ownsLifetime, pro.isSupporter)) { navController.popBackStack() }
             }
         }
     }

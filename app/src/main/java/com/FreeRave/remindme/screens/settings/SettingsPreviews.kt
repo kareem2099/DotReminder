@@ -32,7 +32,7 @@ private fun SettingsPreview(dark: Boolean) {
         GlassTheme {
             SettingsScreenContent(SettingsUiState(theme = theme, defaultHour = 9, defaultMinute = 30),
                 "Alarm Sound 1", snackbar, onBack = {}, onPanel = {}, onVibrationChanged = {}, onClearDefaultTime = {},
-                onSecurity = {}, onSignOut = {}, onSupport = {}, onAppOpenAdsChanged = {})
+                onSecurity = {}, onSignOut = {}, onSupport = {})
         }
     }
 }

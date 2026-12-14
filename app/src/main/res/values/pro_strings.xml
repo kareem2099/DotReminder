@@ -1,10 +1,13 @@
 <resources>
     <string name="pro_title">DotReminder Pro</string>
-    <string name="pro_active">Pro is active</string>
-    <string name="pro_lifetime">Lifetime Pro</string>
-    <string name="pro_lifetime_description">One purchase for lifetime access on your Google Play account.</string>
-    <string name="pro_themes">Unlock all premium themes</string>
-    <string name="pro_no_open_ads">Remove app-opening ads</string>
+    <string name="pro_active">Lifetime Pro is active</string>
+    <string name="pro_pass_active">Pro Pass active</string>
+    <string name="pro_pass_time_left">%1$s remaining</string>
+    <string name="pro_pass_source_hint">Unlocked via optional rewarded ads. Go lifetime anytime for permanent access.</string>
+    <string name="pro_lifetime">DotReminder Pro</string>
+    <string name="pro_lifetime_description">No forced ads, ever. Unlock Pro for life with one purchase, or watch one optional ad for 12 hours of full Pro access.</string>
+    <string name="pro_themes">Unlock all 5 premium themes</string>
+    <string name="pro_no_forced_ads">Zero forced ads — no popups, no banners</string>
     <string name="pro_buy">Get lifetime Pro</string>
     <string name="pro_buy_price">Get lifetime Pro · %1$s</string>
     <string name="pro_unavailable">Pro is currently unavailable on Google Play.</string>
@@ -15,6 +18,17 @@
     <string name="pro_store_error">Google Play could not complete the request. Try again.</string>
     <string name="pro_store_pending">Your payment is pending. Google Play will confirm when it completes.</string>
     <string name="pro_retry">Try again</string>
+    <string name="pro_ad_pass_title">Try Pro with 1 optional ad</string>
+    <string name="pro_ad_pass_body">Watch a short rewarded ad to unlock all Pro features for %1$d hours. Stack up to %2$d hours (%3$d ads per 24h).</string>
+    <string name="pro_ad_pass_quota">%1$d of %2$d ads used in the last 24h</string>
+    <string name="pro_ad_pass_action">Watch 1 ad · +%1$dh Pro</string>
+    <string name="pro_ad_pass_loading">Preparing ad…</string>
+    <string name="pro_ad_pass_retry">Retry loading ad</string>
+    <string name="pro_ad_pass_verifying">Confirming your +%1$dh Pro Pass…</string>
+    <string name="pro_ad_pass_daily_limit">Daily limit reached · Next ad in %1$s</string>
+    <string name="pro_ad_pass_bank_full">Pro Pass bank is full (max %1$dh)</string>
+    <string name="pro_ad_pass_sign_in_required">Sign in to earn a Pro Pass from rewarded ads.</string>
+    <string name="pro_ad_pass_unavailable">No rewarded ad is ready right now. Try again shortly.</string>
     <string name="tip_title">Optional tips</string>
     <string name="tip_description">Support future updates through Google Play. Tips award the Supporter badge on this device.</string>
     <string name="tip_coffee">Buy a coffee</string>

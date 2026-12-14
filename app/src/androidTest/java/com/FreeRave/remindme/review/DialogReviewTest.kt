@@ -170,8 +170,15 @@ class DialogReviewTest {
     @Test fun themeSheetRendersWithoutRequestingAnAd() {
         compose.setContent {
             ReviewEnvironment("compact-dark") {
-                ThemeBottomSheet(true, ThemeSetting.entries.map { ThemeOption(it.name, it) }, ThemeSetting.DARK,
-                    ThemeUnlockProgress(), onThemeSelected = {}, onReward = {}, onDismiss = {})
+                ThemeBottomSheet(
+                    showSheet = true,
+                    availableThemes = ThemeSetting.entries.map { ThemeOption(it.name, it) },
+                    selectedTheme = ThemeSetting.DARK,
+                    hasPro = false,
+                    onThemeSelected = {},
+                    onUnlockPro = {},
+                    onDismiss = {}
+                )
             }
         }
         node(R.string.settings_choose_theme).assertIsDisplayed()

@@ -10,9 +10,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -33,7 +35,11 @@ import com.FreeRave.remindme.navigation.Screen
 import com.FreeRave.remindme.ui.components.GlassSurface
 
 @Composable
-internal fun HomeToolbar(onNavigate: (String) -> Unit) {
+internal fun HomeToolbar(
+    onNavigate: (String) -> Unit,
+    searchActive: Boolean = false,
+    onToggleSearch: (() -> Unit)? = null
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
@@ -43,6 +49,21 @@ internal fun HomeToolbar(onNavigate: (String) -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
+        if (onToggleSearch != null) {
+            GlassSurface(
+                shape = CircleShape,
+                tint = if (searchActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+            ) {
+                IconButton(onClick = onToggleSearch) {
+                    Icon(
+                        if (searchActive) Icons.Default.Close else Icons.Outlined.Search,
+                        stringResource(R.string.home_search_toggle),
+                        tint = if (searchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
         GlassSurface(shape = CircleShape) {
             IconButton(onClick = { onNavigate(Screen.Calendar.route) }) {
                 Icon(Icons.Default.CalendarMonth, stringResource(R.string.home_calendar), modifier = Modifier.size(20.dp))
@@ -56,7 +77,6 @@ internal fun HomeToolbar(onNavigate: (String) -> Unit) {
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val destinations = listOf(
-                    Triple(R.string.home_calendar, Icons.Default.CalendarMonth, Screen.Calendar.route),
                     Triple(R.string.home_categories, Icons.Default.Category, Screen.Categories.route),
                     Triple(R.string.home_templates, Icons.Default.GridView, Screen.Templates.route),
                     Triple(R.string.home_settings, Icons.Default.Settings, Screen.Settings.route),

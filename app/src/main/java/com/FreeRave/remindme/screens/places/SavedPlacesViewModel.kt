@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.FreeRave.remindme.data.SavedPlacesRepository
 import com.FreeRave.remindme.data.SavedPlace
 import com.FreeRave.remindme.pro.PlayStore
+import com.FreeRave.remindme.pro.ProPassRepository
 import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -31,11 +32,13 @@ internal data class SavedPlacesState(
 internal class SavedPlacesViewModel @Inject constructor(
     private val auth: FirebaseAuthServiceInterface,
     private val store: PlayStore,
+    private val proPassRepository: ProPassRepository,
     private val repository: SavedPlacesRepository
 ) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state = combine(auth.currentUserIdFlow(), store.state) { uid, billing ->
-        uid.takeIf { it.isNotBlank() && billing.ownsPro }
+    val state = combine(auth.currentUserIdFlow(), store.state, proPassRepository.adBank) { uid, billing, bank ->
+        val hasPro = billing.ownsPro || bank.isActive(System.currentTimeMillis())
+        uid.takeIf { it.isNotBlank() && hasPro }
     }.distinctUntilChanged().flatMapLatest { uid ->
         if (uid == null) flowOf(SavedPlacesState())
         else repository.observe(uid).map { places -> SavedPlacesState(uid, places) }
@@ -52,7 +55,7 @@ internal class SavedPlacesViewModel @Inject constructor(
     }
 
     private suspend fun change(owner: String, action: suspend () -> Boolean): Boolean? {
-        if (auth.getCurrentUserId() != owner || !store.state.value.ownsPro) return null
+        if (auth.getCurrentUserId() != owner || !proPassRepository.hasActivePro(store.state.value.ownsPro)) return null
         return try { action() }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }

@@ -1,45 +1,27 @@
 package com.FreeRave.remindme.screens.settings
 
 import com.FreeRave.remindme.data.ThemeSetting
+import com.FreeRave.remindme.pro.isProOnlyTheme
 import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsRulesTest {
-    @Test fun `standard themes need no rewarded ads`() {
-        val progress = ThemeUnlockProgress()
+    @Test fun `standard themes are always free`() {
         listOf(ThemeSetting.LIGHT, ThemeSetting.DARK, ThemeSetting.SYSTEM).forEach {
-            assertTrue(progress.unlocked(it))
-            assertFalse(it.isPremiumTheme)
+            assertFalse(it.isProOnlyTheme)
         }
     }
 
-    @Test fun `every premium theme requires four complete ads`() {
-        val below = ThemeUnlockProgress(3, 3, 3, 3, 3)
-        val complete = ThemeUnlockProgress(4, 4, 4, 4, 4)
-        ThemeSetting.entries.filter { it.isPremiumTheme }.forEach {
-            assertFalse(below.unlocked(it))
-            assertTrue(complete.unlocked(it))
+    @Test fun `custom accent themes are Pro only`() {
+        listOf(
+            ThemeSetting.OCEAN_BLUE,
+            ThemeSetting.FOREST_GREEN,
+            ThemeSetting.SUNSET_ORANGE,
+            ThemeSetting.MIDNIGHT_PURPLE,
+            ThemeSetting.CANDY
+        ).forEach {
+            assertTrue(it.isProOnlyTheme)
         }
-    }
-
-    @Test fun `unlock progress is independent for each theme`() {
-        val progress = ThemeUnlockProgress(ocean = 4, forest = 1, sunset = 2, midnight = 3)
-        assertTrue(progress.unlocked(ThemeSetting.OCEAN_BLUE))
-        assertEquals(1, progress.watched(ThemeSetting.FOREST_GREEN))
-        assertEquals(2, progress.watched(ThemeSetting.SUNSET_ORANGE))
-        assertEquals(3, progress.watched(ThemeSetting.MIDNIGHT_PURPLE))
-        assertEquals(0, progress.watched(ThemeSetting.CANDY))
-        ThemeSetting.entries.filter { it.isPremiumTheme && it != ThemeSetting.OCEAN_BLUE }.forEach {
-            assertFalse(progress.unlocked(it))
-        }
-    }
-
-    @Test fun `invalid stored ad counts remain bounded`() {
-        val progress = ThemeUnlockProgress(ocean = -20, forest = Int.MAX_VALUE)
-        assertEquals(0, progress.watched(ThemeSetting.OCEAN_BLUE))
-        assertFalse(progress.unlocked(ThemeSetting.OCEAN_BLUE))
-        assertEquals(4, progress.watched(ThemeSetting.FOREST_GREEN))
-        assertTrue(progress.unlocked(ThemeSetting.FOREST_GREEN))
     }
 
     @Test fun `midnight and end of day are valid default times`() {

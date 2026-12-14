@@ -4,7 +4,7 @@
     <string name="pro_lifetime">Pro à vie</string>
     <string name="pro_lifetime_description">Un achat pour un accès à vie sur votre compte Google Play.</string>
     <string name="pro_themes">Débloquer tous les thèmes premium</string>
-    <string name="pro_no_open_ads">Supprimer les annonces au démarrage</string>
+    <string name="pro_no_forced_ads">Aucune publicité forcée — jamais</string>
     <string name="pro_buy">Obtenir Pro à vie</string>
     <string name="pro_buy_price">Obtenir Pro à vie · %1$s</string>
     <string name="pro_unavailable">Pro est actuellement indisponible sur Google Play.</string>

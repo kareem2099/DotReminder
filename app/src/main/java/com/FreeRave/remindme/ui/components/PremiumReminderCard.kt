@@ -3,6 +3,7 @@ package com.FreeRave.remindme.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,6 +41,7 @@ import com.FreeRave.remindme.model.Reminder
 import com.FreeRave.remindme.model.hasScheduledTime
 import com.FreeRave.remindme.reminders.upcomingTime
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -51,7 +53,9 @@ fun PremiumReminderCard(
     modifier: Modifier = Modifier,
     currentTime: Long = System.currentTimeMillis(),
     snoozedUntil: Long? = null,
-    onCancelSnooze: (() -> Unit)? = null
+    onCancelSnooze: (() -> Unit)? = null,
+    onQuickSnooze: (() -> Unit)? = null,
+    categoryColor: Color? = null
 ) {
     SwipeToDelete(onDelete = onDelete, modifier = modifier, shape = RoundedCornerShape(24.dp)) {
         ReminderCard(
@@ -59,7 +63,9 @@ fun PremiumReminderCard(
             onReminderClick = onReminderClick,
             currentTime = currentTime,
             snoozedUntil = snoozedUntil,
-            onCancelSnooze = onCancelSnooze
+            onCancelSnooze = onCancelSnooze,
+            onQuickSnooze = onQuickSnooze,
+            categoryColor = categoryColor
         )
     }
 }
@@ -74,15 +80,16 @@ fun ReminderCard(
     timeLabel: String? = null,
     showStatus: Boolean = true,
     snoozedUntil: Long? = null,
-    onCancelSnooze: (() -> Unit)? = null
+    onCancelSnooze: (() -> Unit)? = null,
+    onQuickSnooze: (() -> Unit)? = null,
+    categoryColor: Color? = null
 ) {
-    val locale = Locale.getDefault()
     val displayTime = reminder.upcomingTime(currentTime)
     val activeSnooze = snoozedUntil?.takeIf { it > currentTime }
-    val time = remember(displayTime, locale, reminder.hasScheduledTime) {
-        if (reminder.hasScheduledTime) SimpleDateFormat("MMM d · h:mm a", locale).format(Date(displayTime))
-        else null
-    }
+    val locale = Locale.getDefault()
+    val relativeTime = if (timeLabel == null && reminder.hasScheduledTime) {
+        formatRelativeReminderTime(displayTime, currentTime)
+    } else null
     val snoozeLabel = remember(activeSnooze, locale) {
         activeSnooze?.let { SimpleDateFormat("h:mm a", locale).format(Date(it)) }
     }
@@ -90,7 +97,7 @@ fun ReminderCard(
     val accent = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
 
     GlassSurface(modifier = modifier.fillMaxWidth(), onClick = onReminderClick) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(
                     if (reminder.isLocationBased) Icons.Outlined.LocationOn else Icons.Outlined.NotificationsNone,
@@ -109,36 +116,69 @@ fun ReminderCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
             if (reminder.description.isNotBlank()) {
-                Text(reminder.description, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    reminder.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(if (time == null) Icons.Outlined.LocationOn else Icons.Outlined.Schedule,
-                        null, tint = accent, modifier = Modifier.size(14.dp))
-                    Text(timeLabel ?: time ?: stringResource(when (reminder.geofenceTransitionType) {
-                        2 -> R.string.reminder_leave
-                        3 -> R.string.reminder_both
-                        else -> R.string.reminder_arrive
-                    }), style = MaterialTheme.typography.labelMedium, color = accent)
+                    Icon(
+                        if (timeLabel == null && !reminder.hasScheduledTime) Icons.Outlined.LocationOn else Icons.Outlined.Schedule,
+                        null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        timeLabel ?: relativeTime ?: stringResource(
+                            when (reminder.geofenceTransitionType) {
+                                2 -> R.string.reminder_leave
+                                3 -> R.string.reminder_both
+                                else -> R.string.reminder_arrive
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent
+                    )
                 }
                 if (reminder.category.isNotBlank()) {
-                    Text(reminder.category, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (categoryColor != null) {
+                            Box(Modifier.size(7.dp).background(categoryColor, CircleShape))
+                        }
+                        Text(
+                            reminder.category,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (reminder.isRecurring) {
-                    Icon(Icons.Outlined.Repeat, stringResource(R.string.home_recurring),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Outlined.Repeat,
+                        stringResource(R.string.home_recurring),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
             if (reminder.isLocationBased && reminder.locationCompleted) {
-                Text(stringResource(R.string.location_alert_completed),
+                Text(
+                    stringResource(R.string.location_alert_completed),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (snoozeLabel != null) {
                 SnoozedStatusChip(
@@ -147,9 +187,72 @@ fun ReminderCard(
                     onCancel = onCancelSnooze
                 )
             } else if (showStatus && reminder.hasScheduledTime) {
-                StatusLabel(overdue, accent)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusLabel(overdue, accent)
+                    if (overdue && onQuickSnooze != null) {
+                        QuickSnoozeChip(onClick = onQuickSnooze)
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun formatRelativeReminderTime(targetMillis: Long, currentTime: Long): String {
+    val locale = Locale.getDefault()
+    val diff = targetMillis - currentTime
+    if (diff < 0L) {
+        val lateMinutes = (-diff / 60_000L).coerceAtLeast(1L)
+        return when {
+            lateMinutes < 60L -> stringResource(R.string.home_time_overdue_minutes, lateMinutes.toInt())
+            lateMinutes < 24L * 60L -> stringResource(R.string.home_time_overdue_hours, (lateMinutes / 60L).toInt())
+            else -> stringResource(R.string.home_time_overdue_days, (lateMinutes / (24L * 60L)).toInt())
+        }
+    }
+    if (diff < 60_000L) return stringResource(R.string.home_time_soon)
+    val minutes = diff / 60_000L
+    if (minutes < 60L) return stringResource(R.string.home_time_in_minutes, minutes.toInt())
+    if (minutes < 6L * 60L) {
+        val hours = (minutes / 60L).toInt()
+        val remMin = (minutes % 60L).toInt()
+        return if (remMin == 0) stringResource(R.string.home_time_in_hours_exact, hours)
+        else stringResource(R.string.home_time_in_hours, hours, remMin)
+    }
+    val timeOnly = remember(targetMillis, locale) {
+        SimpleDateFormat("h:mm a", locale).format(Date(targetMillis))
+    }
+    val nowCal = Calendar.getInstance().apply { timeInMillis = currentTime }
+    val targetCal = Calendar.getInstance().apply { timeInMillis = targetMillis }
+    val sameDay = nowCal.get(Calendar.YEAR) == targetCal.get(Calendar.YEAR) &&
+        nowCal.get(Calendar.DAY_OF_YEAR) == targetCal.get(Calendar.DAY_OF_YEAR)
+    if (sameDay) return stringResource(R.string.home_time_today, timeOnly)
+    val tomorrowCal = (nowCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+    val isTomorrow = tomorrowCal.get(Calendar.YEAR) == targetCal.get(Calendar.YEAR) &&
+        tomorrowCal.get(Calendar.DAY_OF_YEAR) == targetCal.get(Calendar.DAY_OF_YEAR)
+    if (isTomorrow) return stringResource(R.string.home_time_tomorrow, timeOnly)
+    return remember(targetMillis, locale) {
+        SimpleDateFormat("MMM d · h:mm a", locale).format(Date(targetMillis))
+    }
+}
+
+@Composable
+private fun QuickSnoozeChip(onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(Icons.Outlined.Snooze, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(stringResource(R.string.home_quick_snooze), style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 
@@ -186,7 +289,10 @@ private fun StatusLabel(overdue: Boolean, color: Color) {
     ) {
         Spacer(Modifier.size(5.dp).background(color, CircleShape))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(if (overdue) R.string.home_overdue else R.string.home_upcoming),
-            style = MaterialTheme.typography.labelSmall, color = color)
+        Text(
+            stringResource(if (overdue) R.string.home_overdue else R.string.home_upcoming),
+            style = MaterialTheme.typography.labelSmall,
+            color = color
+        )
     }
 }

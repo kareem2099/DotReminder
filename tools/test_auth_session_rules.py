@@ -162,6 +162,18 @@ class SessionRulesTest(unittest.TestCase):
             )[0],
         )
 
+    def test_pro_ad_pass_entitlement_is_read_only_for_owner(self):
+        ent_path = f"/users/{self.uid}/entitlements/pro_ad_pass"
+        # Owner can read (404 means rules allowed read, doc just doesn't exist yet)
+        self.assertIn(request(self.root + ent_path, "GET", None, self.token)[0], (200, 404))
+        # Owner cannot forge, modify, or delete their Pro Pass entitlement
+        forged = {"fields": {"proUntil": {"timestampValue": "2099-01-01T00:00:00Z"}}}
+        self.assertEqual(403, request(self.root + ent_path, "PATCH", forged, self.token)[0])
+        self.assertEqual(403, request(self.root + ent_path, "DELETE", None, self.token)[0])
+        # Another user cannot read or write it
+        self.assertEqual(403, request(self.root + ent_path, "GET", None, self.other_token)[0])
+        self.assertEqual(403, request(self.root + ent_path, "PATCH", forged, self.other_token)[0])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -27,6 +27,7 @@ kapt_debug_output.txt
 
 # Firebase & Local Tools
 .firebase/
+functions/node_modules/
 firebase-debug*.log
 firestore-debug.log
 ui-debug.log

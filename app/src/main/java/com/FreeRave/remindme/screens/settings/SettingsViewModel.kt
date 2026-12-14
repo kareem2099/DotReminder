@@ -10,7 +10,6 @@ import com.FreeRave.remindme.service.BiometricAvailability
 import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
 import com.FreeRave.remindme.service.ReminderService
 import com.FreeRave.remindme.utils.NotificationUtils
-import com.FreeRave.remindme.RemindMeApp
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -115,58 +114,8 @@ class SettingsViewModel @Inject constructor(
             initialValue = UserPreferencesRepository.NO_DEFAULT_TIME_SET
         )
 
-    val appOpenAdsEnabled: StateFlow<Boolean> =
-        userPreferencesRepository.appOpenAdsEnabled.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = UserPreferencesRepository.DEFAULT_APP_OPEN_ADS_ENABLED
-        )
-
-    val oceanBlueAdsWatched: StateFlow<Int> =
-        userPreferencesRepository.oceanBlueAdsWatched.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = 0
-        )
-
-    val forestGreenAdsWatched: StateFlow<Int> =
-        userPreferencesRepository.forestGreenAdsWatched.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = 0
-        )
-
-    val sunsetOrangeAdsWatched: StateFlow<Int> =
-        userPreferencesRepository.sunsetOrangeAdsWatched.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = 0
-        )
-
-    val midnightPurpleAdsWatched: StateFlow<Int> =
-        userPreferencesRepository.midnightPurpleAdsWatched.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = 0
-        )
-
-    val candyAdsWatched: StateFlow<Int> =
-        userPreferencesRepository.candyAdsWatched.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = 0
-        )
-
     fun getBiometricAvailability(): BiometricAvailability {
         return biometricAuthManager.getBiometricAvailability(application.applicationContext)
-    }
-
-    fun setAppOpenAdsEnabled(isEnabled: Boolean) {
-        viewModelScope.launch {
-            userPreferencesRepository.saveAppOpenAdsEnabled(isEnabled)
-        }
-        // Update AdManager immediately
-        RemindMeApp.instance.setAppOpenAdsEnabled(isEnabled)
     }
 
     fun selectSound(soundResourceName: String) {
@@ -235,36 +184,6 @@ class SettingsViewModel @Inject constructor(
                 _isDeleting.value = false
             }
             onComplete(success)
-        }
-    }
-
-    fun incrementOceanBlueAdsWatched() {
-        viewModelScope.launch {
-            userPreferencesRepository.incrementOceanBlueAdsWatched()
-        }
-    }
-
-    fun incrementForestGreenAdsWatched() {
-        viewModelScope.launch {
-            userPreferencesRepository.incrementForestGreenAdsWatched()
-        }
-    }
-
-    fun incrementSunsetOrangeAdsWatched() {
-        viewModelScope.launch {
-            userPreferencesRepository.incrementSunsetOrangeAdsWatched()
-        }
-    }
-
-    fun incrementMidnightPurpleAdsWatched() {
-        viewModelScope.launch {
-            userPreferencesRepository.incrementMidnightPurpleAdsWatched()
-        }
-    }
-
-    fun incrementCandyAdsWatched() {
-        viewModelScope.launch {
-            userPreferencesRepository.incrementCandyAdsWatched()
         }
     }
 }

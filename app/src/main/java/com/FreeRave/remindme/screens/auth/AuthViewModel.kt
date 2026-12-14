@@ -228,7 +228,7 @@ class AuthViewModel @Inject constructor(
             appLockSession.controller.reject(attempt, AppLockError.BIOMETRIC_CHANGED)
             _biometricAuthState.value = BiometricAuthState.Idle
             onResult(false, applicationContext.getString(R.string.app_lock_biometric_changed))
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             appLockSession.controller.reject(attempt, AppLockError.UNAVAILABLE)
             _biometricAuthState.value = BiometricAuthState.Idle
             onResult(false, applicationContext.getString(R.string.app_lock_unavailable))

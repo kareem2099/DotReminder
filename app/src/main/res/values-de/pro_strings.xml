@@ -4,7 +4,7 @@
     <string name="pro_lifetime">Pro auf Lebenszeit</string>
     <string name="pro_lifetime_description">Einmal kaufen und dauerhaft über dein Google Play-Konto nutzen.</string>
     <string name="pro_themes">Alle Premium-Designs freischalten</string>
-    <string name="pro_no_open_ads">Werbung beim App-Start entfernen</string>
+    <string name="pro_no_forced_ads">Keine erzwungene Werbung — niemals</string>
     <string name="pro_buy">Pro auf Lebenszeit kaufen</string>
     <string name="pro_buy_price">Pro auf Lebenszeit · %1$s</string>
     <string name="pro_unavailable">Pro ist derzeit bei Google Play nicht verfügbar.</string>

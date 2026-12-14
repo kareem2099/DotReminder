@@ -13,6 +13,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.FreeRave.remindme.data.UserPreferencesRepository
 import com.FreeRave.remindme.pro.PlayStore
+import com.FreeRave.remindme.pro.ProPassRepository
+import com.FreeRave.remindme.pro.ProRewardedAdManager
 import com.FreeRave.remindme.screens.auth.FirebaseSignOutGateway
 import com.FreeRave.remindme.security.lock.AppLockSession
 import com.FreeRave.remindme.service.AuthSessionMonitor
@@ -20,7 +22,6 @@ import com.FreeRave.remindme.service.AuthSessionRecorder
 import com.FreeRave.remindme.service.FirebaseAuthServiceInterface
 import com.FreeRave.remindme.service.GeofenceService
 import com.FreeRave.remindme.service.LocationAccess
-import com.FreeRave.remindme.utils.AdManager
 import com.FreeRave.remindme.utils.NotificationUtils
 import com.FreeRave.remindme.widget.UpcomingRemindersWidgetProvider
 import com.google.android.gms.ads.MobileAds
@@ -47,9 +48,10 @@ class RemindMeApp : Application() {
     @Inject lateinit var signOutGateway: FirebaseSignOutGateway
     @Inject lateinit var geofenceService: GeofenceService
     @Inject lateinit var playStore: PlayStore
+    @Inject lateinit var proPassRepository: ProPassRepository
+    @Inject lateinit var proRewardedAdManager: ProRewardedAdManager
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private lateinit var adManager: AdManager
     @Volatile private var lastLocationAccess: LocationAccess? = null
 
     companion object {
@@ -110,11 +112,6 @@ class RemindMeApp : Application() {
             }
         })
 
-        adManager = AdManager(this) {
-            val lock = appLockSession.controller.state.value
-            lock.canReveal && lock.accountId != null && !playStore.state.value.ownsPro
-        }
-
         applicationScope.launch {
             try {
                 userPreferencesRepository.selectedTheme.first()
@@ -159,9 +156,5 @@ class RemindMeApp : Application() {
                 Log.w(TAG, "Could not re-sync geofences after location state change", e)
             }
         }
-    }
-
-    fun setAppOpenAdsEnabled(enabled: Boolean) {
-        adManager.setEnabled(enabled)
     }
 }

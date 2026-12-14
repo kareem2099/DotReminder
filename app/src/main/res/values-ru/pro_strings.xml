@@ -4,7 +4,7 @@
     <string name="pro_lifetime">Pro навсегда</string>
     <string name="pro_lifetime_description">Одна покупка для бессрочного доступа в вашем аккаунте Google Play.</string>
     <string name="pro_themes">Открыть все премиум-темы</string>
-    <string name="pro_no_open_ads">Убрать рекламу при запуске</string>
+    <string name="pro_no_forced_ads">Никакой навязчивой рекламы</string>
     <string name="pro_buy">Купить Pro навсегда</string>
     <string name="pro_buy_price">Купить Pro навсегда · %1$s</string>
     <string name="pro_unavailable">Pro сейчас недоступен в Google Play.</string>

@@ -232,7 +232,7 @@ class NotificationReceiver : BroadcastReceiver() {
             data = Uri.Builder().scheme("dotreminder").authority("reminder-alert").appendPath(id).build()
             putExtra("navigate_to", "edit_reminder")
             putExtra("reminder_id", id)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val content = PendingIntent.getActivity(
             context,

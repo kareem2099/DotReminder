@@ -133,7 +133,7 @@ class UpcomingRemindersWidgetProvider : AppWidgetProvider() {
     private fun baseViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_upcoming_reminders)
         val headerIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val headerPendingIntent = PendingIntent.getActivity(
             context,
@@ -205,7 +205,7 @@ class UpcomingRemindersWidgetProvider : AppWidgetProvider() {
                         .appendPath(item.reminder.id).build()
                     putExtra("navigate_to", "edit_reminder")
                     putExtra("reminder_id", item.reminder.id)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 }
                 val pendingIntent = PendingIntent.getActivity(
                     context,

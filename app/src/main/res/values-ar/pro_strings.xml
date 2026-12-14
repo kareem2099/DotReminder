@@ -4,7 +4,7 @@
     <string name="pro_lifetime">Pro مدى الحياة</string>
     <string name="pro_lifetime_description">عملية شراء واحدة للوصول مدى الحياة عبر حسابك على Google Play.</string>
     <string name="pro_themes">فتح كل الثيمات المميزة</string>
-    <string name="pro_no_open_ads">إيقاف إعلانات فتح التطبيق</string>
+    <string name="pro_no_forced_ads">بدون إعلانات إجبارية نهائيًا</string>
     <string name="pro_buy">احصل على Pro مدى الحياة</string>
     <string name="pro_buy_price">احصل على Pro مدى الحياة · %1$s</string>
     <string name="pro_unavailable">ميزة Pro غير متاحة حاليًا على Google Play.</string>

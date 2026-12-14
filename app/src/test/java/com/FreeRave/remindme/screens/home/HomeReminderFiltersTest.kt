@@ -12,9 +12,9 @@ class HomeReminderFiltersTest {
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
     private val reminders = listOf(
-        Reminder(id = "work", title = "Project catch-up", category = "Work", reminderTime = noon + 3_600_000),
-        Reminder(id = "personal", title = "Call home", description = "Ask about the project", category = "Personal", reminderTime = noon + 7_200_000),
-        Reminder(id = "late", title = "Send notes", category = "Work", reminderTime = noon - 3_600_000)
+        Reminder(id = "work", title = "Project catch-up", category = "Work", time = 300L, reminderTime = noon + 3_600_000),
+        Reminder(id = "personal", title = "Call home", description = "Ask about the project", category = "Personal", time = 200L, reminderTime = noon + 7_200_000),
+        Reminder(id = "late", title = "Send notes", category = "Work", time = 100L, reminderTime = noon - 3_600_000)
     )
 
     @Test
@@ -76,6 +76,66 @@ class HomeReminderFiltersTest {
     fun categoryAndOverdueFiltersApplyTogether() {
         assertEquals(listOf("late"), filter(category = "Work", quickFilter = QuickFilter.OVERDUE).map { it.id })
         assertEquals(emptyList<Reminder>(), filter(category = "Personal", quickFilter = QuickFilter.OVERDUE))
+    }
+
+    @Test
+    fun allFilterShowsNewestCreatedRemindersAtTheTop() {
+        val oldest = Reminder(id = "old", title = "Old", time = 1_000L, reminderTime = noon + 1_000L)
+        val middle = Reminder(id = "mid", title = "Mid", time = 2_000L, reminderTime = noon + 2_000L)
+        val newest = Reminder(id = "new", title = "New", time = 3_000L, reminderTime = noon + 3_000L)
+        val ordered = filterHomeReminders(listOf(oldest, middle, newest), "", null, QuickFilter.ALL, noon)
+        assertEquals(listOf("new", "mid", "old"), ordered.map { it.id })
+    }
+
+    @Test
+    fun soonestSortPutsEarliestUpcomingFirstAndOverdueAfter() {
+        val later = Reminder(id = "later", title = "Later", time = 3_000L, reminderTime = noon + 7_200_000L)
+        val sooner = Reminder(id = "sooner", title = "Sooner", time = 1_000L, reminderTime = noon + 1_800_000L)
+        val overdue = Reminder(id = "overdue", title = "Overdue", time = 4_000L, reminderTime = noon - 600_000L)
+        val ordered = filterHomeReminders(
+            reminders = listOf(later, overdue, sooner),
+            query = "",
+            category = null,
+            quickFilter = QuickFilter.ALL,
+            currentTime = noon,
+            sortOrder = HomeSortOrder.SOONEST
+        )
+        assertEquals(listOf("sooner", "later", "overdue"), ordered.map { it.id })
+    }
+
+    @Test
+    fun statsAndOverdueFilterTreatActiveSnoozeAsUpcoming() {
+        val snoozedLate = Reminder(id = "snoozed", title = "Snoozed", reminderTime = noon - 1_800_000L)
+        val overdue = Reminder(id = "overdue", title = "Overdue", reminderTime = noon - 3_600_000L)
+        val upcoming = Reminder(id = "upcoming", title = "Upcoming", reminderTime = noon + 3_600_000L)
+        val locationOnly = Reminder(id = "loc", title = "At store", isLocationBased = true, reminderTime = Reminder.NO_SCHEDULED_TIME)
+        val snoozes = mapOf("snoozed" to noon + 600_000L)
+
+        val stats = computeHomeStats(listOf(snoozedLate, overdue, upcoming, locationOnly), noon, snoozes)
+        assertEquals(HomeReminderStats(total = 4, upcoming = 2, overdue = 1), stats)
+
+        val overdueOnly = filterHomeReminders(
+            reminders = listOf(snoozedLate, overdue, upcoming),
+            query = "",
+            category = null,
+            quickFilter = QuickFilter.OVERDUE,
+            currentTime = noon,
+            snoozedUntilById = snoozes
+        )
+        assertEquals(listOf("overdue"), overdueOnly.map { it.id })
+    }
+
+    @Test
+    fun findNextUpPicksEarliestOfScheduledAndActiveSnooze() {
+        val scheduledLater = Reminder(id = "sched", title = "Meeting", reminderTime = noon + 3_600_000L)
+        val locationSnoozed = Reminder(id = "loc", title = "Buy milk", isLocationBased = true, reminderTime = Reminder.NO_SCHEDULED_TIME)
+        val overdue = Reminder(id = "late", title = "Old task", reminderTime = noon - 600_000L)
+        val snoozes = mapOf("loc" to noon + 900_000L)
+
+        val nextUp = findNextUpReminder(listOf(scheduledLater, locationSnoozed, overdue), noon, snoozes)
+        assertEquals("loc", nextUp?.reminder?.id)
+        assertEquals(noon + 900_000L, nextUp?.triggerAtMillis)
+        assertEquals(true, nextUp?.isSnoozed)
     }
 
     private fun filter(query: String = "", category: String? = null, quickFilter: QuickFilter = QuickFilter.ALL) =

@@ -178,4 +178,19 @@ class AppLockControllerTest {
         assertEquals(AppLockPhase.LOCKED, lock.state.value.phase)
         assertEquals(AppLockError.BIOMETRIC_CHANGED, lock.state.value.error)
     }
+    @Test fun oldActivityStopAfterNewActivityStartDoesNotDisableBiometricPrompt() {
+        val lock = AppLockController()
+        val oldActivity = Any()
+        val newActivity = Any()
+        lock.policy("user", true)
+        lock.start(oldActivity)
+        lock.start(newActivity)
+        lock.stop(oldActivity)
+        val attempt = lock.begin("user")
+        assertNotNull("New foreground activity must still be able to start biometrics", attempt)
+        assertTrue(lock.accept(attempt!!))
+        assertTrue(lock.state.value.canReveal)
+        lock.stop(newActivity)
+        assertFalse(lock.state.value.canReveal)
+    }
 }

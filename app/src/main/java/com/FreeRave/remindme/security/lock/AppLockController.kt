@@ -15,7 +15,8 @@ internal class BiometricAttempt internal constructor(val id: Long, val uid: Stri
 internal class AppLockController {
     private val mutableState = MutableStateFlow(AppLockState())
     val state = mutableState.asStateFlow()
-    private var foreground = true
+    private val activeOwners = mutableSetOf<Any>(DEFAULT_OWNER)
+    private val foreground: Boolean get() = activeOwners.isNotEmpty()
     private var epoch = 0L
     private var sequence = 0L
     private var grantUid: String? = null
@@ -60,11 +61,18 @@ internal class AppLockController {
         invalidate()
         mutableState.value = state.value.copy(phase = AppLockPhase.CHECKING, error = AppLockError.PREFERENCES)
     }
-    fun start() { foreground = true; publish() }
-    fun stop() {
-        foreground = false
-        invalidate()
-        mutableState.value = state.value.copy(error = state.value.error.takeUnless { ready })
+    fun start(owner: Any = DEFAULT_OWNER) {
+        if (owner !== DEFAULT_OWNER) activeOwners.remove(DEFAULT_OWNER)
+        activeOwners.add(owner)
+        publish()
+    }
+    fun stop(owner: Any = DEFAULT_OWNER) {
+        activeOwners.remove(owner)
+        if (owner !== DEFAULT_OWNER) activeOwners.remove(DEFAULT_OWNER)
+        if (activeOwners.isEmpty()) {
+            invalidate()
+            mutableState.value = state.value.copy(error = state.value.error.takeUnless { ready })
+        }
         publish()
     }
     private fun invalidate() { epoch++; pending = null; grantUid = null }
@@ -118,5 +126,9 @@ internal class AppLockController {
         }
         val revision = current.revision + if (phase == AppLockPhase.LOCKED && current.phase != phase) 1 else 0
         mutableState.value = current.copy(phase = phase, revision = revision)
+    }
+
+    private companion object {
+        val DEFAULT_OWNER = Any()
     }
 }

@@ -191,6 +191,66 @@ object NotificationUtils {
         else cancelPendingAlarm(context, reminder.id)
     }
 
+    /**
+     * Snoozes any reminder (one-time, recurring, or location-only) directly from the app UI,
+     * keeping recurring schedules intact while setting an independent snooze wake time.
+     */
+    fun snoozeReminderNow(
+        context: Context,
+        reminder: Reminder,
+        minutes: Int,
+        soundResourceName: String
+    ): Long? {
+        if (reminder.id.isBlank() || reminder.userId.isBlank()) return null
+        val wakeAt = synchronized(alarmLock) {
+            if (currentUserId() != reminder.userId) return@synchronized null
+            val store = ReminderAlarmStore(context)
+            val now = System.currentTimeMillis()
+            val clampedMinutes = minutes.coerceIn(1, MAX_SNOOZE_MINUTES)
+            val sound = normalizedSound(context, soundResourceName)
+            val snoozedUntil = computeSnoozeWakeTime(now, clampedMinutes)
+            val existing = store.get(reminder.id)?.takeIf { it.reminder.userId == reminder.userId }
+            val updated = if (existing != null) {
+                existing.copy(
+                    reminder = reminder,
+                    snoozeMinutes = clampedMinutes,
+                    sound = sound,
+                    snoozedUntil = snoozedUntil,
+                    snoozeCount = (existing.snoozeCount + 1).coerceAtMost(MAX_SNOOZE_COUNT)
+                )
+            } else {
+                val scheduledTrigger = if (reminder.hasScheduledTime) {
+                    nextReminderOccurrence(
+                        reminder.reminderTime,
+                        reminder.recurrenceIntervalMillis.takeIf { reminder.isRecurring },
+                        reminder.recurrenceEndTime,
+                        now
+                    ) ?: reminder.reminderTime
+                } else {
+                    Reminder.NO_SCHEDULED_TIME
+                }
+                ReminderAlarm(
+                    reminder = reminder,
+                    triggerAt = scheduledTrigger,
+                    snoozeMinutes = clampedMinutes,
+                    sound = sound,
+                    delivered = !reminder.hasScheduledTime || scheduledTrigger <= now,
+                    snoozedUntil = snoozedUntil,
+                    snoozeCount = 1
+                )
+            }
+            dismiss(context, reminder.id)
+            LocationBasedNotificationUtils.dismiss(context, reminder.id)
+            store.put(updated)
+            updated.nextWakeAt(now)?.let { arm(context, updated, it) }
+            snoozedUntil
+        }
+        if (wakeAt != null) {
+            try { UpcomingRemindersWidgetProvider.refreshAll(context) } catch (_: Exception) { }
+        }
+        return wakeAt
+    }
+
     /** Cancels only the active snooze while keeping any future scheduled/recurring alarm intact. */
     fun cancelSnooze(context: Context, reminderId: String): Boolean {
         val changed = synchronized(alarmLock) {
@@ -241,7 +301,7 @@ object NotificationUtils {
                     Intent(context, MainActivity::class.java).apply {
                         data = Uri.Builder().scheme("dotreminder").authority("upcoming-alarm")
                             .appendPath(record.reminder.id).build()
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )

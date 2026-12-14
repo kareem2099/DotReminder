@@ -134,11 +134,11 @@ private fun ReviewScreen(page: String) {
             isLoading = false, isAuthenticated = true), snackbar, onBack = {}, onCreate = {}, onUse = {}, onEdit = {}, onDelete = {},
             onQuery = {}, onFilter = {}, onRetry = {}, onReset = {})
         "settings" -> SettingsScreenContent(SettingsUiState(defaultHour = 9, defaultMinute = 30), "Default sound", snackbar,
-            onBack = {}, onPanel = {}, onVibrationChanged = {}, onClearDefaultTime = {}, onSecurity = {}, onSignOut = {}, onSupport = {}, onAppOpenAdsChanged = {})
+            onBack = {}, onPanel = {}, onVibrationChanged = {}, onClearDefaultTime = {}, onSecurity = {}, onSignOut = {}, onSupport = {})
         "security" -> AccountSecurityScreenContent(AccountSecurityUiState(), snackbar, onBack = {}, onPassword = {}, onBiometric = {}, onDevices = {}, onMfaAdd = {}, onVerifyEmail = {})
         "sessions" -> ActiveSessionsScreenContent(ActiveSessionsUiState(sessions = listOf(Session("review", "OnePlus", "IN2025", Timestamp(1_790_000_000, 0), Timestamp(1_790_000_000, 0))),
             currentSessionId = "review", identityLoaded = true, isLoading = false), snackbar, onBack = {}, onRetry = {}, onRemove = {}, onClearOthers = {})
-        "support" -> SupportScreenContent(SupportAdState(), onBack = {}, onRequest = {}, onCancel = {}, onThanked = {}, banner = { Text("Banner review placeholder") })
+        "support" -> SupportScreenContent(onBack = {})
         "login" -> LoginScreenContent(LoginUiState(), snackbar, onEmail = {}, onPassword = {}, onRemember = {}, onSubmit = {}, onForgot = {}, onGoogle = {}, onFacebook = {}, onSignUp = {})
         "signup" -> SignUpScreenContent(SignUpUiState(), onEdit = { _, _ -> }, onCreate = {}, onRetry = {}, onLogin = {}, onContinue = {})
         "email" -> VerifyEmailScreenContent(EmailVerificationUiState(phase = EmailVerificationPhase.READY, account = VerificationAccount("review", "user@example.com", false)),

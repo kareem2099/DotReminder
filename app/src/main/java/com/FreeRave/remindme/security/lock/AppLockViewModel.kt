@@ -28,6 +28,7 @@ internal class AppLockViewModel @Inject constructor(
     private val signOutGateway: FirebaseSignOutGateway
 ) : ViewModel() {
     val state = session.controller.state
+    private val lifecycleOwnerToken = Any()
     private var policyJob: Job? = null
     init { retryPolicy() }
     fun retryPolicy() {
@@ -36,10 +37,13 @@ internal class AppLockViewModel @Inject constructor(
             observeAppLockPolicy(authService.currentUserIdFlow(), preferences.biometricLockPreference, session.controller)
         }
     }
-    fun start() = session.controller.start()
-    fun stop() = session.controller.stop()
+    fun start() = session.controller.start(lifecycleOwnerToken)
+    fun stop() = session.controller.stop(lifecycleOwnerToken)
     fun authenticate(activity: FragmentActivity): BiometricPrompt? {
         val uid = auth.currentUser?.uid ?: return null
+        if (activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            session.controller.start(lifecycleOwnerToken)
+        }
         val attempt = session.controller.begin(uid) ?: return null
         if (biometrics.getBiometricAvailability(activity) != BiometricAvailability.AVAILABLE) {
             session.controller.reject(attempt, AppLockError.UNAVAILABLE)
@@ -61,7 +65,7 @@ internal class AppLockViewModel @Inject constructor(
         } catch (_: BiometricKeyInvalidatedException) {
             session.controller.reject(attempt, AppLockError.BIOMETRIC_CHANGED)
             null
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             session.controller.reject(attempt, AppLockError.UNAVAILABLE)
             null
         }
@@ -78,5 +82,5 @@ internal class AppLockViewModel @Inject constructor(
             catch (_: Exception) { session.controller.finishSignOut(false) }
         }
     }
-    override fun onCleared() { session.controller.stop() }
+    override fun onCleared() { session.controller.stop(lifecycleOwnerToken) }
 }

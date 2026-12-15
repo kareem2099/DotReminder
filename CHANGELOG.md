@@ -5,6 +5,30 @@ All notable changes to **DotReminder** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-16
+
+### Added
+- **DotReminder Pro & 12h SSV Pro Pass**: Unified Pro experience with one-time Google Play Lifetime Pro (`pro_lifetime`), optional Play Billing supporter tips (`tip_coffee`, `tip_lunch`, `tip_development`), and an optional rewarded ad pass granting 12 hours of full Pro access (up to 2 ads / rolling 24h, 48h bank cap) verified server-side via Firebase Cloud Function (`admobReward` with Google ECDSA SSV) and read-only Firestore entitlements (`users/{uid}/entitlements/pro_ad_pass`).
+- **Upgraded Home Experience**: Interactive snooze-aware StatCards (`All`, `Upcoming`, `Overdue`), live **Next Up** spotlight card, undo-able swipe-to-delete `Snackbar`, collapsible toolbar search, color-coded category chips with live counts, human-friendly relative time badges, 1-tap quick snooze on overdue cards, `Newest` / `Soonest` sort toggle with auto-scroll on new reminders, and auto-shrinking FAB on scroll.
+- **Overhauled Snoozing Engine**: Independent `snoozedUntil` / `snoozeCount` tracking that preserves recurring schedules, 24h missed-snooze catch-up, location-only snoozing, exact duration-bound notification quick snooze actions, quiet cancelable snooze status notifications, App Lock notification redaction, and Home + Widget snooze badges/cancellation.
+- **Local-Only Mode & Import/Export Roadmap**: Comprehensive architecture plan in `docs/local-mode-roadmap.md` for upcoming `1.1.0`.
+
+### Changed
+- Migrated Home pull-to-refresh from deprecated Material 2 `pullrefresh` to native Material 3 `PullToRefreshBox`.
+- Replaced forced App Open ads, 4-ad per-theme grinding, and ad-based support prompts with a zero-forced-ads model; premium themes fall back smoothly to System if a temporary 12h Pro Pass expires without losing the user's saved preference.
+- Refined `MfaChallengeDialog` to display a clean non-interactive authenticator label when only one authenticator is enrolled while keeping interactive chips for multi-authenticator accounts.
+- Bumped release version to **1.0.0 (11)** targeting Android 16 (**API 36**).
+
+### Fixed
+- **Release Startup Crash (R8 Full Mode)**: Preserved `RoomDatabase`, `androidx.work.impl.WorkDatabase_Impl`, `WorkManager`, `androidx.startup.Initializer`, and Firestore/Gson model constructors in `app/proguard-rules.pro`.
+- **Biometric App Lock Race**: Fixed multi-Activity `start/stop` foreground race in `AppLockController` and added `singleTop` launch mode + `FLAG_ACTIVITY_SINGLE_TOP` across notification/widget PendingIntents so biometric unlock prompts reliably after opening from notifications.
+- **Auth Lifecycle & Security Hardening**: Hardened email verification gating, Google ID token nonce verification, session ownership/revocation checks, rate limiting, and Firestore rules (16/16 emulator rule tests passing).
+
+### Removed
+- Forced App Open ads (`AdManager` and Settings ad toggle), 4-ad per-theme unlock flow (`ThemeRewardedAdController`), and ad-watching buttons from the Support screen.
+
+---
+
 ## [0.0.7] - 2026-11-04
 
 ### Added

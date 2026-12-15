@@ -30,8 +30,8 @@ android {
         applicationId = "com.FreeRave.remindme"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.0.8"
+        versionCode = 10
+        versionName = "0.0.9"
         testInstrumentationRunner = providers.gradleProperty("uiReviewRunner").getOrElse("androidx.test.runner.AndroidJUnitRunner")
 
 

@@ -1,19 +1,27 @@
 # Add project specific ProGuard rules here.
 # By default, the flags in this file are appended to flags specified
 # in /home/kareem/Android/Sdk/tools/proguard/proguard-android-optimize.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# Add any project specific keep options here:
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
 
 -dontwarn sun.misc.Perf
+
+# Room / WorkManager (R8 full mode strips reflection-instantiated _Impl no-arg constructors)
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class androidx.work.impl.WorkDatabase_Impl {
+    public <init>();
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.work.InputMerger {
+    public <init>();
+}
+-keep class * implements androidx.startup.Initializer {
+    public <init>();
+}
+
+# Preserve Firestore / Gson model field names
+-keep class com.FreeRave.remindme.model.** { *; }
+-keep class com.FreeRave.remindme.data.SavedPlace { *; }
+-keep class com.FreeRave.remindme.screens.ai.** { *; }

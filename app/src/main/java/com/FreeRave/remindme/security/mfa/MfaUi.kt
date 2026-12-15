@@ -3,8 +3,11 @@ package com.FreeRave.remindme.security.mfa
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -40,9 +43,34 @@ internal fun MfaChallengeDialog(
         stringResource(R.string.mfa_verify), { onVerify(code) }, onDismiss,
         confirmEnabled = validMfaCode(code) && state.selectedId != null, busy = state.busy,
         error = state.error?.let { stringResource(mfaErrorResource(it)) }) {
-        state.factors.forEach { factor ->
-            FilterChip(selected = factor.id == state.selectedId, onClick = { onSelect(factor.id) }, enabled = !state.busy,
-                label = { Text(factor.name) })
+        if (state.factors.size > 1) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.factors.forEach { factor ->
+                    FilterChip(
+                        selected = factor.id == state.selectedId,
+                        onClick = { onSelect(factor.id) },
+                        enabled = !state.busy,
+                        label = { Text(factor.name) }
+                    )
+                }
+            }
+        } else state.factors.singleOrNull()?.let { factor ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Outlined.VerifiedUser,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    factor.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         VerificationCodeField(code, { code = it; onEdit() }, enabled = !state.busy)
         Text(stringResource(R.string.mfa_help), style = MaterialTheme.typography.bodySmall,
